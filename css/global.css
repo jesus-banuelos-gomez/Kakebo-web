@@ -486,3 +486,138 @@ details summary {
   font-size: 0.9rem;
   padding: 5px 0;
 }
+
+/* Resumen mensual y saldos actuales */
+#overview .head {
+  gap: 6px;
+}
+#overview .head input {
+  width: 100%;
+  max-width: 100%;
+}
+#overview label {
+  min-width: 0;
+  max-width: 100%;
+}
+.chart-key,
+.monthly-numbers {
+  display: flex;
+  gap: 18px;
+  margin: 16px 0 8px;
+  font-size: 0.86rem;
+}
+.chart-key span:before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #227961;
+  margin-right: 6px;
+}
+.chart-key span + span:before {
+  background: #cd6044;
+}
+#trend {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 3px;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0 30px,
+    #edf2eb 30px 31px
+  );
+}
+.month-bar {
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.82rem;
+  padding: 4px 0 6px;
+  min-width: 0;
+}
+.month-bar svg {
+  display: block;
+  width: 100%;
+  height: 96px;
+  stroke: none;
+}
+.month-bar[aria-pressed="true"],
+.month-bar:hover {
+  background: #e7f3e5;
+  color: var(--green);
+}
+.monthly-numbers {
+  margin: 14px 0;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  color: var(--muted);
+}
+.monthly-numbers b {
+  display: block;
+  color: var(--green);
+  font-size: 1.12rem;
+}
+.monthly-numbers div + div b {
+  color: var(--red);
+}
+.net-box {
+  background: #eef6e7;
+  padding: 12px 14px;
+  border-radius: 14px;
+  margin-bottom: 10px;
+}
+.net-box.negative {
+  background: #fff0e9;
+  color: var(--red);
+}
+.net-box .row {
+  padding: 0 0 3px;
+}
+.group-total {
+  border-top: 1px solid var(--edge);
+  margin-top: 20px;
+  padding: 14px 0 4px;
+}
+.group-total:first-child {
+  margin-top: 10px;
+}
+.balance-bar {
+  --bar: #227961;
+  margin-bottom: 12px;
+}
+.balance-bar.out {
+  --bar: #cd6044;
+}
+.balance-bar.voucher {
+  --bar: #a97826;
+}
+.balance-bar .row {
+  font-size: 0.9rem;
+  padding: 6px 0;
+}
+.balance-bar meter {
+  appearance: none;
+  background: #edf1ec;
+  border: 0;
+  border-radius: 8px;
+  display: block;
+  height: 8px;
+  width: 100%;
+  overflow: hidden;
+}
+.balance-bar meter::-webkit-meter-bar {
+  background: #edf1ec;
+  border: none;
+  height: 8px;
+}
+.balance-bar meter::-webkit-meter-optimum-value {
+  background: var(--bar);
+  border-radius: 8px;
+}
+.balance-bar meter::-moz-meter-bar {
+  background: var(--bar);
+  border-radius: 8px;
+}
+#planning {
+  align-items: start;
+}

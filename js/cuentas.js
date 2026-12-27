@@ -33,6 +33,7 @@ const banks = [
   "Efectivo",
   "Pluxee",
   "Mercado Libre",
+  "Mercado Pago",
   "Santander",
   "Banorte",
   "HSBC",
