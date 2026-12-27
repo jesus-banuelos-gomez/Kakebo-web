@@ -24,7 +24,7 @@ import {
   actions,
   commit,
   discard,
-  title,
+  accountLabel,
   dateText,
   currencyPicker,
 } from "./ui.js";
@@ -36,7 +36,7 @@ export function editTransaction(db, t = {}) {
   const find = (id) => db.accounts.find((a) => a.id === id);
   const list = (accounts) => [
     ["", "Selecciona una cuenta"],
-    ...accounts.map((a) => [a.id, title(a)]),
+    ...accounts.map((a) => [a.id, accountLabel(a, db.accounts)]),
   ];
   form(
     t.id ? "Editar movimiento" : "Nuevo movimiento",

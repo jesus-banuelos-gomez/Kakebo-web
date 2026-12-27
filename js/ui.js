@@ -3,8 +3,21 @@ import { save } from "./storage.js";
 export const $ = (s) => document.querySelector(s);
 export const esc = (x) =>
   String(x ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
-export const title = (a) =>
-  a.name + " · " + a.bank + " · " + types[a.type] + " (" + a.currency + ")";
+export function accountLabel(account, accounts) {
+  const normalize = (text) => text.trim().toLowerCase();
+  let matches = accounts.filter((a) => normalize(a.name) === normalize(account.name));
+  const parts = [account.name];
+  for (const key of ["type", "bank", "currency"]) {
+    if (matches.length === 1) break;
+    const same = matches.filter((a) => a[key] === account[key]);
+    if (same.length < matches.length) {
+      parts.push(key === "type" ? types[account.type] : account[key]);
+      matches = same;
+    }
+  }
+  if (matches.length > 1) parts.push("#" + (matches.indexOf(account) + 1));
+  return parts.join(" · ");
+}
 export const dateText = (d) => d.split("-").reverse().join("/");
 export const options = (entries, v) =>
   entries
