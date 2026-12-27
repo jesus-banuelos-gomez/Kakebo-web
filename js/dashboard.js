@@ -112,11 +112,15 @@ function spending(rows, fmt) {
 }
 export function dashboard(db, balances) {
   $("main h1").textContent = greeting(db.profile);
+  const date = $("#home-date");
+  date.dateTime = today();
+  date.textContent = new Date(date.dateTime + "T12:00").toLocaleDateString("es-MX", {
+    weekday: "long", day: "numeric", month: "long",
+  });
   const c = currencyPicker(),
     fmt = (n) => money(n, c);
   const accounts = db.accounts.filter((a) => a.currency === c),
     total = (filter) => sum(accounts.filter(filter), (a) => balances.get(a.id));
-  $("#availableLabel").textContent = "Disponible · " + c;
   $("#available").textContent = fmt(total(liquid));
   $("#vouchers").textContent = fmt(total((a) => a.type === "voucher"));
   $("#debts").textContent = fmt(total(debt));

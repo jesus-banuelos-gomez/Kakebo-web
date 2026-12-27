@@ -63,44 +63,26 @@
     </header>
     <main>
       <noscript>Activa JavaScript para usar tu registro local.</noscript>
-      <div class="head">
+      <div class="home-heading">
         <div>
+          <time id="home-date"></time>
           <h1>Tu resumen</h1>
-          <p>Saldos de hoy y actividad por mes.</p>
         </div>
-        <div id="tools"></div>
-      </div>
-      <details id="sense" hidden>
-        <summary>
+        <button id="sense-open" type="button" aria-haspopup="dialog" aria-controls="sense" hidden>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path d="M5 10a7 7 0 0 1 14 0v4l2 4H3l2-4zM10 21h4"/>
           </svg>
-          Avisos <span id="sense-count" aria-live="polite"></span>
-        </summary>
-        <div id="sense-list"></div>
-        <details>
-          <summary>Personalizar avisos</summary>
-          <p>Elige qué ver en Inicio. Los pagos y depósitos corresponden a la moneda seleccionada.</p>
-          <div id="sense-options"></div>
-          <fieldset id="sense-audio">
-            <legend>Sonido y vibración</legend>
-            <label><input type="checkbox" name="sound"> Sonido</label>
-            <label><input type="checkbox" name="vibrate"> Vibración</label>
-            <label>Volumen <input type="range" name="volume" min="0" max="100"></label>
-            <label><input type="checkbox" name="quiet"> Silenciar ambos</label>
-            <label>Desde <input type="time" name="start" required></label>
-            <label>Hasta <input type="time" name="end" required></label>
-            <button type="button" id="sense-test">Probar aviso</button>
-          </fieldset>
-          <p>La prueba manual ignora el horario de silencio. Si las horas coinciden, el silencio dura todo el día.</p>
-          <p id="sense-status" role="status"></p>
-        </details>
-        <p id="sense-error" role="alert" hidden>No se pudieron guardar tus preferencias.</p>
-      </details>
+          <span>Avisos</span>
+          <span id="sense-count" aria-live="polite" hidden></span>
+        </button>
+      </div>
       <section id="summary">
         <article class="hero">
-          <small id="availableLabel"></small
-          ><strong class="amount" id="available"></strong>
+          <div class="balance-heading">
+            <small>Saldo disponible</small>
+            <div id="tools"></div>
+          </div>
+          <strong class="amount" id="available"></strong>
           <div class="split">
             <div>Vales<small id="vouchers"></small></div>
             <div>Deuda total<small id="debts"></small></div>
@@ -206,6 +188,33 @@
       <a href="configuracion.html">Ajustes</a>
     </footer>
     <dialog aria-label="Kakebo"></dialog>
+    <dialog id="sense" aria-labelledby="sense-title">
+      <div class="sense-heading">
+        <h2 id="sense-title">Avisos</h2>
+        <button type="button" id="sense-close" aria-label="Cerrar avisos" autofocus>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg>
+        </button>
+      </div>
+      <div id="sense-list"></div>
+      <details>
+        <summary>Personalizar avisos</summary>
+        <p>Elige qué ver en Inicio. Los pagos y depósitos corresponden a la moneda seleccionada.</p>
+        <div id="sense-options"></div>
+        <fieldset id="sense-audio">
+          <legend>Sonido y vibración</legend>
+          <label><input type="checkbox" name="sound"> Sonido</label>
+          <label><input type="checkbox" name="vibrate"> Vibración</label>
+          <label>Volumen <input type="range" name="volume" min="0" max="100"></label>
+          <label><input type="checkbox" name="quiet"> Silenciar ambos</label>
+          <label>Desde <input type="time" name="start" required></label>
+          <label>Hasta <input type="time" name="end" required></label>
+          <button type="button" id="sense-test">Probar aviso</button>
+        </fieldset>
+        <p>La prueba manual ignora el horario de silencio. Si las horas coinciden, el silencio dura todo el día.</p>
+        <p id="sense-status" role="status"></p>
+      </details>
+      <p id="sense-error" role="alert" hidden>No se pudieron guardar tus preferencias.</p>
+    </dialog>
     <script type="module" src="js/app.js"></script>
   </body>
 </html>

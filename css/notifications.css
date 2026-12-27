@@ -1,65 +1,172 @@
-#sense-audio {
+.home-heading,
+.balance-heading,
+.sense-heading {
   display: flex;
-  gap: 14px;
-  flex-wrap: wrap;
+  justify-content: space-between;
   align-items: center;
-  border: 1px solid var(--edge);
-  border-radius: 12px;
-  margin: 12px 0;
-  min-width: 0;
+  gap: 12px;
 }
-#sense-audio label {
-  display: flex;
+.home-heading {
+  margin-bottom: 20px;
+}
+.home-heading h1 {
+  line-height: 1.15;
+  margin-top: 4px;
+  letter-spacing: -0.035em;
+}
+#home-date {
+  display: block;
+  color: var(--muted);
+  font-size: .9rem;
+  font-weight: 550;
+}
+#home-date::first-letter {
+  text-transform: uppercase;
+}
+#sense-open, #sense-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   gap: 8px;
-  align-items: center;
+  position: relative;
+  background: white;
+  color: var(--green);
+  border: 1px solid var(--edge);
+  border-radius: 24px;
+  flex-shrink: 0;
 }
-#sense-audio input {
+#sense-count {
+  background: var(--lime);
+  color: var(--ink);
+  padding: 2px 7px;
+  border-radius: 16px;
+  font-size: .8rem;
+}
+.balance-heading {
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+.balance-heading label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #e1f2df;
+  margin: 0;
+  font-weight: 400;
+}
+.balance-heading select {
+  margin: 0;
   width: auto;
+  padding: 8px 12px;
+  border: 1px solid #ffffff50;
+  background: #ffffff14;
+  color: white;
+  font-weight: 650;
+  cursor: pointer;
+}
+.balance-heading option {
+  background: white;
+  color: var(--ink);
 }
 #sense {
+  padding: 0 20px 20px;
+}
+.sense-heading {
+  position: sticky;
+  top: 0;
   background: white;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--edge);
+  z-index: 1;
+}
+.sense-heading h2 {
+  margin: 0;
+}
+#sense-close {
+  padding: 0;
+  width: 46px;
+  background: var(--paper);
+}
+#sense-list {
+  display: grid;
+  gap: 10px;
+  padding: 20px 0;
+  color: var(--muted);
+}
+#sense-list > div {
   border: 1px solid var(--edge);
-  border-radius: 18px;
-  padding: 12px 18px;
-  margin-bottom: 16px;
+  border-radius: 14px;
+  padding: 14px 14px 6px;
+}
+#sense-list .fresh {
+  background: #f1f8ee;
+  color: var(--ink);
+}
+.fresh strong::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--green);
+}
+#sense-list p {
+  margin: 4px 0;
+}
+#sense-list .link {
+  padding-inline: 0;
+  margin-right: 14px;
 }
 #sense summary {
+  padding: 12px 0;
+  border-top: 1px solid var(--edge);
   color: var(--green);
   cursor: pointer;
   font-weight: 650;
 }
-#sense svg {
-  vertical-align: middle;
-  margin-right: 5px;
-}
-#sense-count {
-  float: right;
-  background: var(--lime);
-  font-size: 0.82rem;
-  padding: 3px 10px;
-  border-radius: 20px;
-}
-#sense-list {
-  margin: 16px 0;
+#sense-options, #sense-audio {
   display: grid;
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(165px, 100%), 1fr));
+  gap: 4px 12px;
 }
-#sense-list > div {
-  border-left: 3px solid var(--edge);
-  padding: 6px 12px;
-}
-#sense-list .fresh {
-  border-color: var(--green);
-  background: #f1f8ee;
-}
-#sense button {
-  margin-right: 16px;
-  min-height: 42px;
-}
-#sense-options, #sense-options label {
+#sense label {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin: 6px 0;
+  gap: 8px;
+  margin: 0;
+  min-height: 44px;
+}
+#sense input {
+  margin: 0;
+  accent-color: var(--green);
+}
+#sense-audio label:nth-of-type(n+3), #sense-test {
+  grid-column: 1 / -1;
+}
+#sense input[type=time] {
+  max-width: 65%;
+  margin-left: auto;
+}
+@media (max-width: 600px) {
+  .home-heading { margin-bottom: 16px; }
+  .home-heading h1 { font-size: 1.75rem; }
+  #home-date { font-size: .82rem; }
+  #sense-open { width: 46px; padding: 0; }
+  #sense-open > span:first-of-type { display: none; }
+  #sense-count {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    border: 2px solid var(--paper);
+  }
+  .balance-heading label { font-size: 0; gap: 0; }
+  .balance-heading select { font-size: 1rem; }
+  #sense {
+    margin: auto auto 0;
+    width: 100%;
+    max-width: 100%;
+    border-radius: 22px 22px 0 0;
+    padding-bottom: max(18px, env(safe-area-inset-bottom));
+  }
 }

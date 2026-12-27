@@ -1,5 +1,5 @@
 const prefix = "kakebo:" + self.registration.scope + ":";
-const version = prefix + "20";
+const version = prefix + "21";
 const files = [
   "assets/aviso.wav",
   "js/alerts.js",

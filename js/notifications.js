@@ -39,9 +39,12 @@ export function notifications(db, events, currency) {
       .filter((item) => !muted.has(item.category));
     const unread = items.filter((item) => !read.has(item.id));
     alerts.update(unread);
-    $("#sense-count").textContent = unread.length ? unread.length + " sin leer" : "Al día";
+    const count = $("#sense-count");
+    count.hidden = !unread.length;
+    count.textContent = unread.length;
+    $("#sense-open").setAttribute("aria-label", "Avisos, " + unread.length + " sin leer");
     list.replaceChildren();
-    if (!items.length) list.textContent = "No hay avisos activos.";
+    if (!items.length) list.textContent = "No tienes avisos pendientes.";
     for (const item of items) {
       const row = document.createElement("div");
       const title = document.createElement("strong");
@@ -54,7 +57,7 @@ export function notifications(db, events, currency) {
       const open = button(item.target === "#agenda" ? "Ver agenda" : "Ver registro", () => {
         read.add(item.id);
         save();
-        panel.open = false;
+        panel.close();
         render();
         const target = $(item.target).closest("article");
         target.tabIndex = -1;
@@ -87,6 +90,11 @@ export function notifications(db, events, currency) {
     label.append(input, name);
     options.append(label);
   }
-  panel.hidden = false;
+  $("#sense-open").hidden = false;
+  $("#sense-open").onclick = () => {
+    panel.showModal();
+    panel.scrollTop = 0;
+  };
+  $("#sense-close").onclick = () => panel.close();
   render();
 }
