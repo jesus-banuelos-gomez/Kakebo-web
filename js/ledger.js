@@ -1,0 +1,297 @@
+// Montos internos en centavos. Los saldos se recalculan desde el registro original.
+export const types = {
+  cash: "Efectivo",
+  pay: "Nómina",
+  debit: "Débito",
+  saving: "Ahorro",
+  digital: "Cuenta digital",
+  smart: "Smart Cash",
+  voucher: "Vales de despensa",
+  card: "Tarjeta de crédito",
+  line: "Línea de crédito",
+  loan: "Préstamo personal",
+  investment: "Inversión bursátil",
+};
+export const kinds = {
+  expense: "Gasto",
+  income: "Ingreso",
+  payment: "Pago de deuda",
+  transfer: "Transferencia",
+};
+export const currencies = ["MXN", "USD", "EUR", "GBP", "JPY"];
+export const debt = (a) => ["card", "line", "loan"].includes(a.type);
+export const liquid = (a) => !debt(a) && a.type !== "voucher";
+export const today = () => {
+  const now = new Date();
+  return new Date(now - now.getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 10);
+};
+export function check(ok, msg) {
+  if (!ok) throw Error(msg);
+}
+export function validDate(d) {
+  return (
+    typeof d === "string" &&
+    /^\d{4}-\d\d-\d\d$/.test(d) &&
+    Number.isFinite(Date.parse(d)) &&
+    new Date(d).toISOString().slice(0, 10) === d
+  );
+}
+export function addMonths(date, n) {
+  const d = new Date(date + "T12:00Z"),
+    day = d.getUTCDate();
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() + n + 1, 0);
+  d.setUTCDate(Math.min(day, d.getUTCDate()));
+  return d.toISOString().slice(0, 10);
+}
+export const money = (n, c = "MXN") =>
+  new Intl.NumberFormat("es-MX", {
+    style: "currency",
+    currency: c,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(n / 100);
+export const sum = (list, fn) => list.reduce((s, x) => s + fn(x), 0);
+const amount = (n) => Number.isSafeInteger(n) && n >= 0 && n < 1e13;
+const word = (x) => typeof x === "string" && x.trim() && x.length <= 500;
+const id = (x) => typeof x === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(x);
+const term = (p) =>
+  Number.isInteger(p.months) &&
+  p.months >= 1 &&
+  p.months <= 120 &&
+  validDate(p.first) &&
+  p.amount >= p.months;
+export const order = (a, b) => a.date.localeCompare(b.date);
+export function plans(db, a) {
+  return [
+    ...a.plans,
+    ...db.transactions.filter((t) => t.account === a.id && t.months),
+  ].map((p) => {
+    const paid = sum(
+      db.transactions.filter((t) => t.plan === p.id),
+      (t) => t.amount - t.fee,
+    );
+    const remaining = p.amount - paid,
+      installment = Math.ceil(p.amount / p.months),
+      completed = Math.floor((paid * p.months) / p.amount);
+    return {
+      ...p,
+      remaining,
+      paid,
+      installment,
+      next: addMonths(p.first, Math.min(completed, p.months - 1)),
+      due: Math.min(
+        remaining,
+        Math.ceil(((completed + 1) * p.amount) / p.months) - paid,
+      ),
+    };
+  });
+}
+export function compute(db) {
+  check(
+    db?.version === 1 &&
+      Array.isArray(db.accounts) &&
+      Array.isArray(db.transactions),
+    "Respaldo incompatible.",
+  );
+  const accounts = new Map(),
+    balances = new Map(),
+    ids = new Set(),
+    pending = new Map();
+  function unique(x) {
+    check(id(x) && !ids.has(x), "Identificador inválido o repetido.");
+    ids.add(x);
+  }
+  for (const a of db.accounts) {
+    unique(a.id);
+    check(
+      typeof a.type === "string" &&
+        Object.hasOwn(types, a.type) &&
+        word(a.name) &&
+        word(a.bank) &&
+        currencies.includes(a.currency) &&
+        validDate(a.date) &&
+        a.date <= today() &&
+        amount(a.initial) &&
+        Array.isArray(a.plans),
+      "Revisa la cuenta y su saldo inicial.",
+    );
+    for (const k of [
+      "limit",
+      "minimum",
+      "full",
+      "payment",
+      "original",
+      "expected",
+    ])
+      if (a[k] != null) check(amount(a[k]), "Importe de cuenta inválido.");
+    for (const k of ["due", "cut"])
+      if (a[k]) check(validDate(a[k]), "Fecha inválida.");
+    if (a.rate != null)
+      check(Number.isFinite(a.rate) && a.rate >= 0, "Tasa inválida.");
+    if (a.weekday != null)
+      check(
+        Number.isInteger(a.weekday) && a.weekday >= 0 && a.weekday <= 6,
+        "Día inválido.",
+      );
+    if (a.frequency)
+      check(
+        ["Semanal", "Quincenal", "Mensual"].includes(a.frequency),
+        "Frecuencia inválida.",
+      );
+    if (debt(a)) check(validDate(a.due), "Revisa el vencimiento.");
+    if (a.type === "card")
+      check(
+        validDate(a.cut) && amount(a.full) && amount(a.minimum),
+        "Falta información del estado de cuenta.",
+      );
+    if (["line", "card"].includes(a.type))
+      check(amount(a.limit) && a.limit > 0, "Falta el límite de crédito.");
+    if (["line", "loan"].includes(a.type))
+      check(amount(a.payment), "Falta el importe de pago.");
+    if (a.type === "loan")
+      check(amount(a.original) && a.original > 0, "Falta el capital original.");
+    if (a.original)
+      check(
+        a.initial <= a.original,
+        "El capital pendiente supera el monto original.",
+      );
+    if (a.limit) check(a.initial <= a.limit, "El saldo supera el límite.");
+    accounts.set(a.id, a);
+    balances.set(a.id, a.initial);
+    for (const p of a.plans) {
+      unique(p.id);
+      check(
+        a.type === "card" && word(p.description) && amount(p.amount) && term(p),
+        "Revisa las mensualidades pendientes.",
+      );
+      pending.set(p.id, { account: a.id, left: p.amount });
+    }
+    check(
+      sum(a.plans, (p) => p.amount) <= a.initial,
+      "Los planes iniciales deben estar incluidos en la deuda inicial.",
+    );
+  }
+  for (const t of db.transactions) {
+    unique(t.id);
+    check(
+      typeof t.type === "string" &&
+        Object.hasOwn(kinds, t.type) &&
+        word(t.description) &&
+        validDate(t.date) &&
+        amount(t.amount) &&
+        t.amount > 0 &&
+        amount(t.fee) &&
+        t.fee <= t.amount,
+      "Movimiento inválido.",
+    );
+    check(t.type === "payment" || !t.fee, "Comisión sin pago.");
+    if (t.months != null)
+      check(
+        t.type === "expense" && t.months >= 2 && term(t) && t.first >= t.date,
+        "Revisa plazo y primera mensualidad.",
+      );
+    if (!t.account)
+      check(
+        t.legacy === true &&
+          ["expense", "income"].includes(t.type) &&
+          !t.months &&
+          !t.to &&
+          !t.plan,
+        "Falta una cuenta.",
+      );
+    else
+      check(
+        !t.legacy && t.date <= today(),
+        "Registra únicamente movimientos realizados.",
+      );
+  }
+  for (const t of db.transactions.slice().sort(order)) {
+    if (!t.account) continue;
+    const a = accounts.get(t.account),
+      b = accounts.get(t.to),
+      pair = ["payment", "transfer"].includes(t.type);
+    check(
+      a &&
+        (!pair
+          ? !t.to
+          : b &&
+            liquid(a) &&
+            a.id !== b.id &&
+            a.currency === b.currency &&
+            (t.type === "payment" ? debt(b) : liquid(b))),
+      "Revisa origen, destino y moneda.",
+    );
+    check(
+      t.date >= a.date && (!b || t.date >= b.date),
+      "La fecha es anterior al saldo inicial de una cuenta.",
+    );
+    check(t.type !== "income" || !debt(a), "Elige una cuenta de depósito.");
+    check(
+      t.type !== "expense" || a.type !== "loan",
+      "El préstamo no admite compras.",
+    );
+    if (t.months) {
+      check(a.type === "card", "Los MSI requieren una tarjeta.");
+      pending.set(t.id, { account: a.id, left: t.amount });
+    }
+    if (t.plan) {
+      const p = pending.get(t.plan);
+      check(
+        t.type === "payment" &&
+          p &&
+          p.account === b.id &&
+          p.left >= t.amount - t.fee,
+        "Revisa el plan y su saldo pendiente.",
+      );
+      p.left -= t.amount - t.fee;
+    }
+    balances.set(
+      a.id,
+      balances.get(a.id) + (debt(a) || t.type === "income" ? 1 : -1) * t.amount,
+    );
+    if (b)
+      balances.set(
+        b.id,
+        balances.get(b.id) + (debt(b) ? t.fee - t.amount : t.amount),
+      );
+    for (const x of b ? [a, b] : [a]) {
+      const n = balances.get(x.id);
+      check(
+        amount(n),
+        "Saldo insuficiente o pago excesivo en " +
+          x.name +
+          ". Revisa el historial.",
+      );
+      if (debt(x) && x.limit)
+        check(n <= x.limit, "Se supera el límite de " + x.name + ".");
+      if (x.type === "card")
+        check(
+          n >=
+            sum(
+              [...pending.values()].filter((p) => p.account === x.id),
+              (p) => p.left,
+            ),
+          "El pago excede la deuda normal. Selecciona el plan MSI correspondiente o divide el pago.",
+        );
+    }
+  }
+  return balances;
+}
+export function summary(db, period, currency) {
+  const accounts = db.accounts.filter((a) => a.currency === currency);
+  const rows = db.transactions.filter(
+    (t) =>
+      t.date.startsWith(period) &&
+      (t.account
+        ? accounts.some((a) => a.id === t.account)
+        : currency === "MXN"),
+  );
+  return {
+    rows,
+    income: sum(rows, (t) => (t.type === "income" ? t.amount : 0)),
+    expense: sum(rows, (t) => (t.type === "expense" ? t.amount : t.fee)),
+  };
+}
