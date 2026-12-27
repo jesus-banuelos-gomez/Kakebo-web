@@ -1,5 +1,6 @@
 import { habit } from "./habit.js";
 import {
+  greeting,
   loanGroups,
   addMonths,
   billingCycle,
@@ -106,7 +107,7 @@ function spending(rows, fmt) {
     : "";
 }
 export function dashboard(db, balances) {
-  heading("Tu resumen", "Saldos de hoy y actividad por mes.");
+  heading(esc(greeting(db.profile)), "Saldos de hoy y actividad por mes.");
   const c = currencyPicker(),
     fmt = (n) => money(n, c);
   const accounts = db.accounts.filter((a) => a.currency === c),

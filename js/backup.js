@@ -84,7 +84,7 @@ function status() {
 }
 function create(db) {
   const modal = $("dialog");
-  modal.innerHTML = `<form><h2>Crear respaldo</h2><p>Se guardará un archivo JSON con tus cuentas y movimientos. Conserva una copia fuera del navegador, en una carpeta privada.</p><label><input type="checkbox" id="encrypt" checked> Proteger con contraseña</label><div id="secret"><label>Contraseña de 12 caracteres o más<input type="password" autocomplete="new-password" id="pass" minlength="12" required></label><label>Repetir contraseña<input type="password" autocomplete="new-password" id="repeat" required></label><p>Sin esta contraseña no podrás restaurar la copia. Kakebo no la guarda.</p></div><p id="plain" hidden>El archivo será legible por quien tenga acceso a él.</p><p role="alert"></p><button id="download">Descargar copia</button> <button id="cancel" type="button" class="ghost">Cancelar</button></form>`;
+  modal.innerHTML = `<form><h2>Crear respaldo</h2><p>Se guardará un archivo JSON con tu perfil, cuentas y movimientos. Conserva una copia fuera del navegador, en una carpeta privada.</p><label><input type="checkbox" id="encrypt" checked> Proteger con contraseña</label><div id="secret"><label>Contraseña de 12 caracteres o más<input type="password" autocomplete="new-password" id="pass" minlength="12" required></label><label>Repetir contraseña<input type="password" autocomplete="new-password" id="repeat" required></label><p>Sin esta contraseña no podrás restaurar la copia. Kakebo no la guarda.</p></div><p id="plain" hidden>El archivo será legible por quien tenga acceso a él.</p><p role="alert"></p><button id="download">Descargar copia</button> <button id="cancel" type="button" class="ghost">Cancelar</button></form>`;
   modal.showModal();
   $("#encrypt").onchange = () => {
     const active = $("#encrypt").checked;
@@ -160,6 +160,7 @@ export function restorePicker(container) {
       compute(data);
       const incoming = {
         version: 1,
+        ...(data.profile ? { profile: data.profile } : {}),
         accounts: data.accounts,
         transactions: data.transactions,
         ...(data.noSpend ? { noSpend: data.noSpend } : {}),
@@ -236,7 +237,10 @@ export function restorePicker(container) {
 }
 export function backups(db) {
   const hasData =
-    db.accounts.length || db.transactions.length || db.noSpend?.length;
+    db.profile ||
+    db.accounts.length ||
+    db.transactions.length ||
+    db.noSpend?.length;
   if (hasData && !validDate(prefs().start)) update({ start: today() });
   const { next, text } = status();
   const panel = $("#backups");

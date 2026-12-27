@@ -1,7 +1,7 @@
 import { backups, restorePicker } from "./backup.js";
 import { load, save, erase, welcome, finish, rescue } from "./storage.js";
-import { compute } from "./ledger.js";
-import { $, button, actions, heading } from "./ui.js";
+import { compute, ageAt, greeting, validDate, today } from "./ledger.js";
+import { $, button, actions, heading, form, input, day, val } from "./ui.js";
 import { dashboard } from "./dashboard.js";
 import { accounts } from "./cuentas.js";
 import { transactions } from "./transaction.js";
@@ -181,6 +181,45 @@ window.addEventListener("storage", (e) => {
     else location.reload();
   }
 });
+function profileForm(done, back) {
+  const p = db.profile || {};
+  form(
+    p.firstName ? "Editar mi perfil" : "¿Cómo te llamas?",
+    "<p>Usaremos tu apodo o tu nombre para saludarte. Tu perfil queda en este navegador y se incluye en tus respaldos.</p>" +
+      input("firstName", "Nombre", p.firstName) +
+      input("lastName", "Apellido", p.lastName) +
+      day("birth", "Fecha de nacimiento", p.birth || "") +
+      '<small id="age" aria-live="polite"></small>' +
+      input("nickname", "Apodo (opcional)", p.nickname, "text", "", false),
+    () => {
+      const profile = {
+        firstName: val("firstName"),
+        lastName: val("lastName"),
+        birth: val("birth"),
+        nickname: val("nickname"),
+      };
+      save({ ...db, profile });
+      db.profile = profile;
+      if (page === "home") $("main h1").textContent = greeting(profile);
+      done();
+    },
+    back ? "Guardar y continuar" : "Guardar perfil",
+  );
+  const showAge = () => {
+    const birth = val("birth");
+    const age = validDate(birth) && birth <= today() ? ageAt(birth) : null;
+    $("#age").textContent =
+      age === null ? "" : "Edad · " + age + (age === 1 ? " año" : " años");
+  };
+  $("#birth").oninput = showAge;
+  showAge();
+  if (back) {
+    $("#close").textContent = "Atrás";
+    $("#close").setAttribute("aria-label", "Atrás");
+    $("#close").onclick = back;
+  }
+  $("#firstName").focus();
+}
 function tour(i = 0, replay = false) {
   const slides = [
     [
@@ -205,9 +244,14 @@ function tour(i = 0, replay = false) {
     ],
   ];
   const modal = $("dialog");
+  modal.oncancel = (event) => {
+    if (!db.profile && welcome()) event.preventDefault();
+  };
   modal.innerHTML = `<small>GUÍA DE INICIO · ${i + 1} / 5</small><progress value="${i + 1}" max="5"></progress><h2>${slides[i][0]}</h2><p>${slides[i][1]}</p>`;
   if (!modal.open) modal.showModal();
   const close = () => {
+    if (!db.profile) return profileForm(close, () => tour(i, replay));
+    modal.oncancel = null;
     finish();
     modal.close();
   };
@@ -219,6 +263,11 @@ function tour(i = 0, replay = false) {
           ? "Entendido"
           : "Crear mi primera cuenta",
       () => {
+        if (!db.profile)
+          return profileForm(
+            () => tour(i + 1, replay),
+            () => tour(i, replay),
+          );
         if (i < 4) return tour(i + 1, replay);
         close();
         if (!replay && !db.accounts.length) location.href = "cuentas.html#new";
@@ -226,7 +275,7 @@ function tour(i = 0, replay = false) {
     ),
   ];
   if (i) buttons.push(button("Atrás", () => tour(i - 1, replay), "ghost"));
-  buttons.push(button("Cerrar", close, "link"));
+  buttons.push(button(db.profile ? "Cerrar" : "Saltar guía", close, "link"));
   if (i === 0 || i === slides.length - 1) {
     modal.insertAdjacentHTML("beforeend", "<div data-install></div>");
     renderInstall();
@@ -239,11 +288,15 @@ function settings() {
   heading("Ajustes", "Tu información y tus copias locales.");
   $("main").insertAdjacentHTML(
     "beforeend",
-    `<div class="grid"><article id="backups"></article>
+    `<div class="grid"><article><h2>Mi perfil</h2><p id="profileName"></p><button id="editProfile">Editar perfil</button></article><article id="backups"></article>
 <article><h2>Instalación y actualizaciones</h2><div data-install></div><p id="status">Comprobando modo sin conexión…</p></article>
 <article><h2>Privacidad</h2><p>Los movimientos y respaldos no se envían al servidor. Al visitar o actualizar la app, el alojamiento recibe solicitudes de archivos. Usa un perfil privado para ti, evita el modo incógnito y bloquea el teléfono. Los datos del sitio podrían borrarse si falta espacio.</p><button id="guide">Repetir tutorial</button></article>
-<article><h2>Borrar datos locales</h2><p>Se quitarán las cuentas, los movimientos, el historial anterior y las preferencias de Kakebo de este perfil. Los archivos descargados se conservan.</p><button class="danger" id="erase">Borrar mis datos</button></article></div>`,
+<article><h2>Borrar datos locales</h2><p>Se quitarán el perfil, las cuentas, los movimientos, el historial anterior y las preferencias de Kakebo de este perfil. Los archivos descargados se conservan.</p><button class="danger" id="erase">Borrar mis datos</button></article></div>`,
   );
+  $("#profileName").textContent = db.profile
+    ? greeting(db.profile) + " · " + ageAt(db.profile.birth) + " años"
+    : "Personaliza tu saludo de inicio.";
+  $("#editProfile").onclick = () => profileForm(() => location.reload());
   $("#guide").onclick = () => tour(0, true);
   renderInstall();
   $("#erase").onclick = () => {
@@ -273,7 +326,10 @@ try {
     const requested = location.hash === "#instalar";
     if (requested)
       history.replaceState(null, "", location.pathname + location.search);
-    if ((requested || welcome()) && !$("dialog").open) tour(0, !welcome());
+    if ($("dialog").open) return;
+    if (requested || welcome()) tour(0, !welcome());
+    else if (page === "home" && !db.profile)
+      profileForm(() => $("dialog").close());
   }
   openGuide();
   window.addEventListener("hashchange", () => {

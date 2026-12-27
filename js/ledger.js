@@ -27,6 +27,18 @@ export const today = () => {
     .toISOString()
     .slice(0, 10);
 };
+export function ageAt(birth, date = today()) {
+  return (
+    Number(date.slice(0, 4)) -
+    Number(birth.slice(0, 4)) -
+    Number(date.slice(5) < birth.slice(5))
+  );
+}
+export function greeting(profile) {
+  return profile
+    ? "¡Hola, " + (profile.nickname || profile.firstName) + "!"
+    : "Tu resumen";
+}
 export function check(ok, msg) {
   if (!ok) throw Error(msg);
 }
@@ -144,6 +156,20 @@ export function compute(db) {
         db.noSpend.every((d) => validDate(d) && d <= today())),
     "Registro de hábitos inválido.",
   );
+  if (db.profile !== undefined) {
+    const p = db.profile;
+    check(
+      p &&
+        [p.firstName, p.lastName].every((s) => word(s) && s.length <= 120) &&
+        (p.nickname === undefined ||
+          (typeof p.nickname === "string" && p.nickname.length <= 120)),
+      "Escribe tu nombre y apellido.",
+    );
+    check(
+      validDate(p.birth) && p.birth <= today(),
+      "Revisa tu fecha de nacimiento. No puede ser posterior a hoy.",
+    );
+  }
   const accounts = new Map(),
     balances = new Map(),
     ids = new Set(),
