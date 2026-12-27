@@ -31,10 +31,20 @@ const device = ios
     : mobile
       ? "tu teléfono"
       : "tu equipo";
+let directInstall = typeof navigator.install === "function";
+let installMessage = "";
 function renderInstall() {
   const installed = standalone.matches || navigator.standalone || justInstalled;
   const shortcut = $("#mobile-install");
-  if (shortcut) shortcut.hidden = Boolean(installed);
+  const canInstall = directInstall || Boolean(promptInstall);
+  if (shortcut) {
+    shortcut.hidden = Boolean(installed);
+    shortcut.disabled = installing;
+    shortcut.textContent = canInstall
+      ? "Instalar Kakebo"
+      : "Guía de instalación";
+    shortcut.onclick = canInstall ? installApp : () => tour(0, !welcome());
+  }
   for (const slot of document.querySelectorAll("[data-install]")) {
     const expanded = slot.querySelector("details")?.open;
     slot.replaceChildren();
@@ -51,7 +61,7 @@ function renderInstall() {
       "Ábrela desde tu pantalla de inicio, incluso sin conexión.";
     const help = document.createElement("details");
     const summary = document.createElement("summary");
-    summary.textContent = "Pasos para " + device;
+    summary.textContent = "Cómo instalar en " + device;
     const steps = document.createElement("ol");
     const instructions = ios
       ? [
@@ -84,45 +94,73 @@ function renderInstall() {
     help.append(summary, steps);
     help.open = Boolean(expanded);
     slot.append(title, note);
-    if (mobile || promptInstall || installing) {
+    if (canInstall || installing) {
       const action = button(
         installing ? "Confirma en tu dispositivo…" : "Instalar Kakebo",
-        () => {
-          if (promptInstall) return installApp();
-          help.open = true;
-          summary.focus({ preventScroll: true });
-          help.scrollIntoView({ block: "nearest" });
-        },
+        installApp,
         "wide",
       );
       action.disabled = installing;
       slot.append(action);
     }
+    if ((!canInstall && !installing) || installMessage) {
+      const info = document.createElement("p");
+      info.setAttribute("role", "status");
+      info.textContent =
+        installMessage ||
+        (ios
+          ? "En este dispositivo se instala desde el menú Compartir."
+          : "Este navegador aún no ofrece instalación directa. Puedes usar su menú.");
+      slot.append(info);
+    }
+    if (!canInstall && !installing) help.open = true;
     slot.append(help);
   }
 }
 async function installApp() {
-  if (!promptInstall || installing) return;
+  if (installing || (!directInstall && !promptInstall)) return;
+  const direct = directInstall;
   const request = promptInstall;
   installing = true;
-  promptInstall = null;
+  installMessage = "";
   try {
-    const choice = request.prompt();
-    renderInstall();
-    await choice;
-    await request.userChoice;
-  } catch {
-    /* Las instrucciones manuales siguen disponibles. */
+    // La llamada debe ocurrir dentro del toque, antes de cualquier espera.
+    if (direct) {
+      const result = navigator.install();
+      renderInstall();
+      await result;
+      justInstalled = true;
+      promptInstall = null;
+    } else {
+      promptInstall = null;
+      const result = request.prompt();
+      renderInstall();
+      await result;
+      const choice = await request.userChoice;
+      installMessage =
+        choice.outcome === "accepted"
+          ? "Instalación solicitada. Busca el icono de Kakebo."
+          : "Instalación cancelada.";
+    }
+  } catch (error) {
+    if (error.name === "AbortError")
+      installMessage = "No se completó la instalación.";
+    else {
+      if (direct) directInstall = false;
+      installMessage = promptInstall
+        ? "Puedes volver a intentar la instalación con el botón."
+        : "No se pudo abrir la instalación. Usa el menú del navegador.";
+    }
   } finally {
     installing = false;
     renderInstall();
-    if (!justInstalled && !promptInstall)
-      for (const help of document.querySelectorAll("[data-install] details"))
-        help.open = true;
+    if (!justInstalled && !$("dialog").open && installMessage)
+      tour(0, !welcome());
   }
 }
 window.addEventListener("beforeinstallprompt", (event) => {
   event.preventDefault();
+  installMessage = "";
   promptInstall = event;
   justInstalled = false;
   renderInstall();
@@ -223,7 +261,7 @@ try {
   backups(db);
   if (page === "home" && mobile) {
     const shortcut = button(
-      "Instalar en mi dispositivo",
+      "Guía de instalación",
       () => tour(0, !welcome()),
       "ghost",
     );
