@@ -77,23 +77,39 @@
         </button>
       </div>
       <section id="summary">
-        <article class="hero">
-          <div class="balance-heading">
-            <small>Saldo disponible</small>
-            <div id="tools"></div>
+        <article class="balance-card">
+          <div class="hero">
+            <div class="balance-heading">
+              <small>Saldo disponible</small>
+              <div id="tools"></div>
+            </div>
+            <strong class="amount" id="available"></strong>
+            <div class="split">
+              <div>Vales<small id="vouchers"></small></div>
+              <div>Deuda total<small id="debts"></small></div>
+            </div>
+            <div class="balance-actions">
+              <a class="cta" href="add.html#new">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
+                <span>Agregar movimiento</span>
+              </a>
+              <a href="cuentas.html">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h3"/></svg>
+                Mis cuentas
+              </a>
+            </div>
           </div>
-          <strong class="amount" id="available"></strong>
-          <div class="split">
-            <div>Vales<small id="vouchers"></small></div>
-            <div>Deuda total<small id="debts"></small></div>
-          </div>
-          <div class="actions">
-            <a class="cta" href="add.html#new">+ Movimiento</a
-            ><a href="cuentas.html">Mis cuentas →</a>
+          <div class="balance-detail">
+            <div class="head">
+              <h2>Saldo por cuenta</h2>
+              <a href="cuentas.html#new">+ Cuenta</a>
+            </div>
+            <div id="holdings"></div>
+            <p id="holdingNote"></p>
           </div>
         </article>
-        <div class="grid" id="overview">
-          <article>
+        <article id="overview">
+          <div>
             <div class="head">
               <h2>Balance mensual</h2>
               <label>Periodo<input id="month" type="month" required /></label>
@@ -102,45 +118,35 @@
               <span>Ingresos</span><span>Gastos</span>
             </div>
             <div id="trend" aria-label="Comparación de seis meses"></div>
-            <div id="totals" aria-live="polite">
-              <div class="monthly-numbers">
-                <div>Ingresos<b id="monthIncome"></b></div>
-                <div>Gastos<b id="monthExpense"></b></div>
-              </div>
-              <div class="net-box">
-                <div class="row">
-                  <strong>Balance del mes</strong
-                  ><strong id="monthNet"></strong>
-                </div>
-                <small></small>
-              </div>
-              <details id="spending" hidden>
-                <summary>Gastos por descripción</summary>
-                <div id="topExpenses"></div>
-                <p id="otherExpenses"></p>
-              </details>
-              <small
-                >Solo movimientos registrados. Las compras a meses cuentan al
-                comprar. Los traspasos y el pago de capital no son
-                gastos.</small
-              >
-              <p id="legacyNote" hidden>
-                Incluye registros anteriores sin cuenta. Estos no cambian tus
-                saldos.
-              </p>
+          </div>
+          <div id="totals" aria-live="polite">
+            <div class="monthly-numbers">
+              <div>Ingresos<b id="monthIncome"></b></div>
+              <div>Gastos<b id="monthExpense"></b></div>
             </div>
-          </article>
-          <article>
-            <div class="head">
-              <h2>Mis cuentas hoy</h2>
-              <a href="cuentas.html#new">+ Cuenta</a>
+            <div class="net-box">
+              <div class="row">
+                <strong>Balance del mes</strong
+                ><strong id="monthNet"></strong>
+              </div>
+              <small></small>
             </div>
-            <div id="holdings"></div>
-            <p id="holdingNote">
-              Las barras muestran la parte de cada cuenta dentro de su grupo.
+            <details id="spending" hidden>
+              <summary>Gastos por descripción</summary>
+              <div id="topExpenses"></div>
+              <p id="otherExpenses"></p>
+            </details>
+            <small
+              >Solo movimientos registrados. Las compras a meses cuentan al
+              comprar. Los traspasos y el pago de capital no son
+              gastos.</small
+            >
+            <p id="legacyNote" hidden>
+              Incluye registros anteriores sin cuenta. Estos no cambian tus
+              saldos.
             </p>
-          </article>
-        </div>
+          </div>
+        </article>
         <div class="grid" id="planning">
           <article class="habit">
             <small>ÚLTIMOS 7 DÍAS · TODAS TUS CUENTAS</small>
@@ -166,9 +172,6 @@
         ><div class="balance-bar">
           <div class="row"><span></span><b></b></div>
           <meter aria-hidden="true" min="0" value="0"></meter></div
-      ></template>
-      <template id="groupTotal"
-        ><div class="row group-total"><strong></strong><strong></strong></div
       ></template>
       <template id="monthBar"
         ><svg aria-hidden="true" viewBox="0 0 36 96">

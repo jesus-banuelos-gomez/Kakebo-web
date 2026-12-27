@@ -121,11 +121,9 @@
 }
 .group-total {
   border-top: 1px solid var(--edge);
-  margin-top: 20px;
-  padding: 14px 0 4px;
-}
-.group-total:first-child {
-  margin-top: 10px;
+  margin: 12px 0 0;
+  padding: 10px 0 0;
+  font-size: .95rem;
 }
 .balance-bar {
   --bar: #227961;
@@ -176,4 +174,119 @@
 }
 .month-bar [data-kind="expense"] {
   fill: #cd6044;
+}
+
+.balance-card,
+#overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+}
+.balance-card {
+  padding: 0;
+  overflow: hidden;
+}
+.balance-card .hero {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: clamp(18px, 3vw, 32px);
+}
+.balance-card .amount {
+  font-size: clamp(1.9rem, 5vw, 3rem);
+  font-variant-numeric: tabular-nums;
+}
+.balance-card .split {
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid #ffffff35;
+}
+.balance-card .split > div {
+  flex: 1 1 110px;
+  color: #d5e8e0;
+}
+.balance-card .split small {
+  margin-top: 3px;
+  color: white;
+}
+.balance-actions {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 10px;
+  margin-top: 24px;
+}
+.balance-actions a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 48px;
+  padding: 10px;
+  border-radius: 14px;
+  text-align: center;
+  text-decoration: none;
+  font-size: .93rem;
+  font-weight: 650;
+}
+.balance-actions svg {
+  flex: none;
+}
+.balance-actions a + a {
+  border: 1px solid #ffffff65;
+  background: #ffffff10;
+  color: white;
+}
+.balance-actions a + a:hover {
+  background: #ffffff25;
+}
+.balance-actions a:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 3px;
+}
+.balance-detail {
+  padding: clamp(18px, 3vw, 28px);
+  min-width: 0;
+}
+.balance-detail .head {
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.balance-detail h2 {
+  font-size: 1.18rem;
+  margin: 0;
+}
+.balance-detail .head a {
+  font-size: .9rem;
+  padding: 10px 0;
+}
+#holdings em {
+  display: inline-block;
+  font-style: normal;
+  font-size: .78rem;
+  font-weight: 600;
+  color: var(--green);
+  background: #edf5ed;
+  border-radius: 8px;
+  padding: 1px 6px;
+  margin-left: 7px;
+}
+#holdings b {
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+}
+#holdingNote {
+  font-size: .83rem;
+  margin: 14px 0 0;
+}
+#overview {
+  gap: 24px;
+}
+@media (max-width: 850px) {
+  .balance-card, #overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #overview { gap: 4px; }
+}
+@media (max-width: 460px) {
+  .balance-actions { grid-template-columns: 1fr; gap: 8px; margin-top: 18px; }
 }

@@ -41,12 +41,19 @@ function nextDeposit(a) {
   } else return;
   return date.toISOString().slice(0, 10);
 }
-function bars(items, fmt, maximum) {
+function bars(items, fmt, maximum, showShare = false) {
   const max = maximum || Math.max(1, ...items.map((x) => x.amount));
   return items.map(({ label, amount, tone }) => {
     const row = template("balanceBar");
     row.querySelector(".balance-bar").classList.add(tone);
     row.querySelector("span").textContent = label;
+    if (showShare && maximum > 0) {
+      const share = document.createElement("em");
+      share.textContent = (amount / maximum).toLocaleString("es-MX", {
+        style: "percent", maximumFractionDigits: 1,
+      });
+      row.querySelector("span").append(share);
+    }
     row.querySelector("b").textContent = fmt(amount);
     const meter = row.querySelector("meter");
     meter.max = max;
@@ -127,7 +134,7 @@ export function dashboard(db, balances) {
   if (!accounts.length) {
     const shortcut = $(".hero .cta");
     shortcut.href = "cuentas.html#new";
-    shortcut.textContent = "+ Primera cuenta en " + c;
+    shortcut.querySelector("span").textContent = "Crear cuenta en " + c;
   }
   $("#month").value = today().slice(0, 7);
   habit(db);
@@ -145,14 +152,24 @@ export function dashboard(db, balances) {
       }))
       .sort((a, b) => b.amount - a.amount);
     if (!items.length) continue;
-    const group = template("groupTotal");
-    group.querySelector("strong").textContent = name;
-    group.querySelector("strong:last-child").textContent = fmt(total(filter));
+    if (tone === "in") {
+      $("#holdings").append(...bars(items, fmt, total(filter), true));
+      continue;
+    }
+    const group = document.createElement("h3");
+    group.className = "group-total";
+    group.textContent = name;
     $("#holdings").append(group, ...bars(items, fmt, total(filter)));
   }
-  if (!accounts.length)
-    $("#holdingNote").textContent =
-      "Agrega tus cuentas para comparar saldos y deudas en " + c + ".";
+  const note = $("#holdingNote");
+  if (!accounts.length) note.textContent = "Aún no tienes cuentas en " + c + ".";
+  else if (!accounts.some(liquid))
+    note.textContent = "No tienes cuentas de saldo disponible en " + c + ".";
+  else if (accounts.some((a) => !liquid(a)))
+    note.textContent = "Vales y deudas no se incluyen en el disponible.";
+  if (db.accounts.length > accounts.length)
+    note.textContent += " Cambia la moneda para ver tus otras cuentas.";
+  note.hidden = !note.textContent;
   function render() {
     for (const btn of $("#trend").children)
       btn.setAttribute(
