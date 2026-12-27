@@ -6,12 +6,88 @@ import { dashboard } from "./dashboard.js";
 import { accounts } from "./cuentas.js";
 import { transactions } from "./transaction.js";
 const page = document.body.dataset.page;
-let db, promptInstall;
-window.addEventListener("beforeinstallprompt", (e) => {
-  e.preventDefault();
-  promptInstall = e;
-  if ($("#install")) $("#install").hidden = false;
+let db,
+  promptInstall,
+  installing = false,
+  justInstalled = false;
+const standalone = matchMedia("(display-mode: standalone)");
+const ios =
+  /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const android = /Android/.test(navigator.userAgent);
+function renderInstall() {
+  for (const slot of document.querySelectorAll("[data-install]")) {
+    const expanded = slot.querySelector("details")?.open;
+    slot.replaceChildren();
+    if (standalone.matches || navigator.standalone || justInstalled) {
+      slot.textContent = justInstalled
+        ? "Kakebo instalada. Ábrela desde el icono de tu dispositivo."
+        : "Estás usando Kakebo como aplicación.";
+      continue;
+    }
+    const intro = document.createElement("strong");
+    intro.textContent = "Kakebo en tu pantalla de inicio";
+    const note = document.createElement("p");
+    note.textContent =
+      "Abre la app desde su icono y úsala sin conexión. También puedes continuar en el navegador.";
+    slot.append(intro, note);
+    if (promptInstall || installing) {
+      const action = button(
+        installing ? "Confirma en tu dispositivo…" : "Instalar Kakebo",
+        installApp,
+        "wide",
+      );
+      action.disabled = installing;
+      slot.append(action);
+    }
+    const help = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = promptInstall
+      ? "Ver instrucciones"
+      : "Cómo instalar Kakebo";
+    const instructions = document.createElement("p");
+    instructions.textContent = ios
+      ? "Abre este enlace en Safari. Toca Compartir, Agregar a inicio y Agregar. Si aparece «Abrir como app web», actívalo. Después abre el icono antes de registrar tus datos."
+      : android
+        ? "Si llegaste desde WhatsApp, abre el enlace en Chrome. Toca ⋮ y elige Instalar aplicación o Agregar a pantalla principal. Confirma y abre Kakebo desde su icono."
+        : "Abre el enlace en Chrome o Edge y busca el icono de instalación en la barra de direcciones o la opción de instalar en el menú. Si ya la instalaste, usa su icono.";
+    help.open = Boolean(expanded) || ios;
+    help.append(summary, instructions);
+    slot.append(help);
+  }
+}
+async function installApp() {
+  if (!promptInstall || installing) return;
+  const request = promptInstall;
+  installing = true;
+  promptInstall = null;
+  try {
+    const choice = request.prompt();
+    renderInstall();
+    await choice;
+    await request.userChoice;
+  } catch {
+    /* Las instrucciones manuales siguen disponibles. */
+  } finally {
+    installing = false;
+    renderInstall();
+    if (!justInstalled && !promptInstall)
+      for (const help of document.querySelectorAll("[data-install] details"))
+        help.open = true;
+  }
+}
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  promptInstall = event;
+  justInstalled = false;
+  renderInstall();
 });
+window.addEventListener("appinstalled", () => {
+  justInstalled = true;
+  promptInstall = null;
+  renderInstall();
+});
+standalone.addEventListener?.("change", renderInstall);
 window.addEventListener("pageshow", (e) => {
   if (e.persisted) location.reload();
 });
@@ -68,7 +144,12 @@ function tour(i = 0, replay = false) {
   ];
   if (i) buttons.push(button("Atrás", () => tour(i - 1, replay), "ghost"));
   buttons.push(button("Cerrar", close, "link"));
+  if (i === 0 || i === slides.length - 1) {
+    modal.insertAdjacentHTML("beforeend", "<div data-install></div>");
+    renderInstall();
+  }
   actions(modal, buttons);
+  modal.scrollTop = 0;
   if (i === 0) restorePicker(modal);
 }
 function settings() {
@@ -76,17 +157,12 @@ function settings() {
   $("main").insertAdjacentHTML(
     "beforeend",
     `<div class="grid"><article id="backups"></article>
-<article><h2>Instalar Kakebo</h2><p>En Android, abre el enlace en Chrome y elige Instalar o Agregar a pantalla principal. En iPhone, usa Compartir en Safari y Agregar a inicio. Instala antes de ingresar datos. Usa siempre el mismo perfil y dirección.</p><button id="install" hidden>Instalar</button><p id="status">Comprobando modo sin conexión…</p></article>
+<article><h2>Instalación y actualizaciones</h2><div data-install></div><p id="status">Comprobando modo sin conexión…</p></article>
 <article><h2>Privacidad</h2><p>Los movimientos y respaldos no se envían al servidor. Al visitar o actualizar la app, el alojamiento recibe solicitudes de archivos. Usa un perfil privado para ti, evita el modo incógnito y bloquea el teléfono. Los datos del sitio podrían borrarse si falta espacio.</p><button id="guide">Repetir tutorial</button></article>
 <article><h2>Borrar datos locales</h2><p>Se quitarán las cuentas, los movimientos, el historial anterior y las preferencias de Kakebo de este perfil. Los archivos descargados se conservan.</p><button class="danger" id="erase">Borrar mis datos</button></article></div>`,
   );
   $("#guide").onclick = () => tour(0, true);
-  $("#install").hidden = !promptInstall;
-  $("#install").onclick = async () => {
-    await promptInstall?.prompt();
-    promptInstall = null;
-    $("#install").hidden = true;
-  };
+  renderInstall();
   $("#erase").onclick = () => {
     if (prompt("Escribe BORRAR para confirmar") === "BORRAR") {
       erase();
@@ -110,16 +186,75 @@ try {
 }
 async function offline() {
   const status = $("#status");
+  const message = (text) => {
+    if (status) status.textContent = text;
+  };
   try {
-    await navigator.serviceWorker.register("./sw.js");
-    await navigator.serviceWorker.ready;
-    if (status)
-      status.textContent =
-        "Archivos preparados para usar sin conexión. Cierra las pestañas y vuelve a abrir Kakebo para aplicar actualizaciones.";
+    const worker = navigator.serviceWorker;
+    const registration = await worker.register("./sw.js", {
+      updateViaCache: "none",
+    });
+    let requested = false;
+    function showUpdate() {
+      if (!registration.waiting || !worker.controller || $("#update-ready"))
+        return;
+      const banner = document.createElement("article");
+      banner.id = "update-ready";
+      banner.setAttribute("role", "status");
+      banner.innerHTML =
+        "<strong>Hay una nueva versión de Kakebo</strong><p>Ya está descargada. Puedes actualizar ahora o cerrar todas las ventanas de Kakebo y volver a abrirla.</p>";
+      actions(banner, [
+        button("Actualizar ahora", () => {
+          if ($("dialog").open) return;
+          if (!registration.waiting) {
+            location.reload();
+            return;
+          }
+          requested = true;
+          registration.waiting.postMessage("ACTIVATE");
+        }),
+        button("Después", () => banner.remove(), "ghost"),
+      ]);
+      $("main").prepend(banner);
+    }
+    worker.addEventListener("controllerchange", () => {
+      if (requested && !$("dialog").open) location.reload();
+      else $("#update-ready")?.remove();
+    });
+    function watch() {
+      const candidate = registration.installing;
+      candidate?.addEventListener("statechange", () => {
+        if (candidate.state === "installed") showUpdate();
+      });
+      showUpdate();
+    }
+    registration.addEventListener("updatefound", watch);
+    watch();
+    let checked = Date.now();
+    async function checkUpdates() {
+      if (document.hidden || !navigator.onLine || Date.now() - checked < 60000)
+        return;
+      checked = Date.now();
+      try {
+        await registration.update();
+        showUpdate();
+      } catch {
+        /* La versión local sigue disponible. */
+      }
+    }
+    document.addEventListener("visibilitychange", checkUpdates);
+    window.addEventListener("online", () => {
+      checked = 0;
+      checkUpdates();
+    });
+    await worker.ready;
+    message(
+      "Lista para usar sin conexión. Al abrir Kakebo con internet se buscan actualizaciones. No necesitas reinstalarla.",
+    );
   } catch {
-    if (status)
-      status.textContent =
-        "Sin conexión no disponible. Abre la aplicación mediante HTTPS o localhost.";
+    message(
+      "Modo sin conexión no disponible. Abre Kakebo mediante HTTPS o localhost.",
+    );
   }
 }
 offline();

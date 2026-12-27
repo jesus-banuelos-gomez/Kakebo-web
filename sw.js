@@ -1,5 +1,5 @@
 const prefix = "kakebo:" + self.registration.scope + ":";
-const version = prefix + "2";
+const version = prefix + "3";
 const files = [
   "index.html",
   "add.html",
@@ -19,7 +19,13 @@ const files = [
   "js/transaction.js",
 ].map((f) => new URL(f, self.registration.scope).href);
 self.addEventListener("install", (e) =>
-  e.waitUntil(caches.open(version).then((c) => c.addAll(files))),
+  e.waitUntil(
+    caches
+      .open(version)
+      .then((c) =>
+        c.addAll(files.map((url) => new Request(url, { cache: "reload" }))),
+      ),
+  ),
 );
 self.addEventListener("activate", (e) =>
   e.waitUntil(
@@ -43,4 +49,7 @@ self.addEventListener("fetch", (e) => {
         .open(version)
         .then(async (c) => (await c.match(url.href)) || fetch(url.href)),
     );
+});
+self.addEventListener("message", (event) => {
+  if (event.data === "ACTIVATE") event.waitUntil(self.skipWaiting());
 });

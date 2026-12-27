@@ -391,3 +391,27 @@ input[type="checkbox"] {
 button:disabled {
   opacity: 0.6;
 }
+[data-install],
+#update-ready {
+  background: #edf4e6;
+  padding: 16px;
+  border-radius: 16px;
+  margin: 12px 0;
+  color: var(--ink);
+}
+[data-install] p {
+  font-size: 0.9rem;
+  margin: 8px 0 12px;
+}
+[data-install] summary {
+  font-weight: 650;
+  cursor: pointer;
+  padding: 10px 0;
+  color: var(--green);
+}
+[data-install] button + details {
+  margin-top: 6px;
+}
+#update-ready {
+  margin-bottom: 22px;
+}
