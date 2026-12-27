@@ -1,3 +1,4 @@
+import { validDate } from "./ledger.js";
 async function extract(file) {
   const pdf = await import("../assets/pdf.min.mjs");
   pdf.GlobalWorkerOptions.workerSrc = new URL(
@@ -22,7 +23,7 @@ async function extract(file) {
       for (const part of items) {
         if (!part.str?.trim()) continue;
         const y = part.transform[5];
-        let line = lines.find((l) => Math.abs(y - l.y) < 2.3);
+        let line = lines.find((l) => Math.abs(y - l.y) <= 4);
         if (!line) {
           line = { y, items: [] };
           lines.push(line);
@@ -44,16 +45,33 @@ async function extract(file) {
     await task.destroy();
   }
 }
-const moneyText = /\$\s*([\d,]+\.\d{2})/;
 const toCents = (x) => Number(x.replace(/[,.]/g, ""));
 const months = "ene feb mar abr may jun jul ago sep oct nov dic".split(" ");
-const datePattern = /(\d{2})-([a-z]{3})-(\d{4})/i;
+const normalize = (s) =>
+  s
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f\u200b-\u200f\ufeff]/g, "")
+    .replace(/[‐‑‒–—−]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim();
 function date(s) {
-  const m = datePattern.exec(s);
+  const m = /(\d{1,2})[-/.]([a-z]{3,10}|\d{1,2})[-/.](\d{4})/i.exec(s);
   if (!m) return "";
-  const month = months.indexOf(m[2].toLowerCase()) + 1;
-  return month ? m[3] + "-" + String(month).padStart(2, "0") + "-" + m[1] : "";
+  const month =
+    Number(m[2]) ||
+    months.indexOf(m[2].slice(0, 3).toLowerCase().replace("set", "sep")) + 1;
+  const result =
+    m[3] + "-" + String(month).padStart(2, "0") + "-" + m[1].padStart(2, "0");
+  return validDate(result) ? result : "";
 }
+export const labels = {
+  cut: "Fecha de corte",
+  due: "Fecha límite de pago",
+  limit: "Límite de crédito",
+  statement: "Deuda total al corte",
+  full: "Pago para no generar intereses",
+  minimum: "Pago mínimo",
+};
 function clean(s) {
   return s
     .split(";")[0]
@@ -63,47 +81,85 @@ function clean(s) {
     .slice(0, 80);
 }
 export function parseStatement(rows) {
-  const text = rows
-    .join(" ")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
-  function value(re) {
-    const hit = re.exec(text);
-    if (!hit) return null;
-    const m = moneyText.exec(
-      text.slice(hit.index + hit[0].length, hit.index + hit[0].length + 42),
+  // El PDF puede fragmentar etiquetas y separar importes por notas al pie.
+  rows = rows.map(normalize).filter(Boolean);
+  const lines = rows.map((s) => s.toLowerCase().replace(/\s/g, ""));
+  const text = lines.join("");
+  if (text.length < 30)
+    throw Error(
+      "El PDF no contiene suficiente texto. Elige el PDF original de la tarjeta, no una captura.",
     );
+  function field(label, parse) {
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i],
+        hit = label.exec(line);
+      if (!hit) continue;
+      const tail = line.slice(hit.index + hit[0].length);
+      const result = parse(tail);
+      if (result != null && result !== "") return result;
+      if (!/^[:\d]*$/.test(tail)) continue;
+      const candidates = [lines[i - 1], lines[i + 1]]
+        .filter(
+          (s) =>
+            s &&
+            /^\d{0,2}(?:\$|(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo),?|\d{1,2}[-/.])/.test(
+              s,
+            ),
+        )
+        .map(parse)
+        .filter((v) => v != null && v !== "");
+      if (candidates.length === 1) return candidates[0];
+    }
+    return null;
+  }
+  function price(s) {
+    const m = /^:?\d{0,2}(?:mxn)?\$([\d,]+\.\d{2})(?!\d)/.exec(s);
     return m ? toCents(m[1]) : null;
   }
-  const cut = date(text.split(/fecha de corte\s*:/i)[1]?.slice(0, 42) || "");
-  const label = text.search(/fecha limite de pago\s*:/i);
-  const due = label < 0 ? "" : date(text.slice(label - 25, label + 65));
+  const cut =
+    field(/fechadecorte/, date) ||
+    date(
+      text.match(/periodo:\d{1,2}[-/.][a-z0-9]+[-/.]\d{4}al(.{0,18})/)?.[1] ||
+        "",
+    );
+  const due = field(/fechalimitedepago/, date);
   const result = {
     cut,
-    due,
-    statement: value(/saldo deudor total\s*:/i),
-    limit: value(/limite de credito\s*:/i),
-    full:
-      value(/PAGO PARA NO GENERAR INTERESES\s+(?=\$)/) ??
-      value(/pago para no generar intereses\s*:/i),
-    minimum: value(/pago minimo\s*:/i),
-    combined: value(/pago minimo\s*\+[^:]{1,55}meses:/i),
-    deferred: value(/saldo cargos? a meses\s*:/i),
+    due: due && due > cut ? due : null,
+    statement: field(/saldodeudortotal/, price),
+    limit: field(/limitedecredito/, price),
+    full: field(/pagoparanogenerarintereses/, price),
+    minimum: field(/pagominimo(?!\+|mas)/, price),
+    combined: field(
+      /pagominimo(?:\+|mas)comprasycargos?diferidosameses/,
+      price,
+    ),
+    deferred: field(/saldocargos?ameses/, price),
   };
-  if (
-    !/BBVA/i.test(text) ||
-    !cut ||
-    !due ||
-    due < cut ||
-    [result.limit, result.statement, result.full, result.minimum].some(
-      (v) => !Number.isSafeInteger(v),
-    )
-  )
+  const missing = Object.keys(labels).filter(
+    (k) => result[k] == null || result[k] === "",
+  );
+  const evidence = [
+    "fechadecorte",
+    "fechalimitedepago",
+    "saldodeudortotal",
+    "pagoparanogenerarintereses",
+    "mesessinintereses",
+    "limitedecredito",
+  ].filter((t) => text.includes(t)).length;
+  if (!text.includes("bbva") || evidence < 2)
     throw Error(
-      "Formato BBVA no reconocido. Usa un estado de tarjeta con texto legible.",
+      "No identifiqué una tarjeta BBVA. Revisa que sea el PDF original de tarjeta de crédito. Señales de formato: " +
+        evidence +
+        " de 6.",
     );
   const plans = [];
-  for (const row of rows) {
+  for (const raw of rows) {
+    const row = raw
+      .replace(/(\d{2})\s*-\s*([a-z]{3})\s*-\s*(\d{4})/i, "$1-$2-$3")
+      .replace(/\s*([,.])\s*(?=\d)/g, "$1")
+      .replace(/(\d)\s*de\s*(\d)/gi, "$1 de $2")
+      .replace(/0\.00\s+%/g, "0.00%");
     const m = row.match(
       /^(\d{2}-[a-z]{3}-\d{4})\s+(.+?)\s*\$\s*([\d,]+\.\d{2})\s*\$\s*([\d,]+\.\d{2})\s*\$\s*([\d,]+\.\d{2})\s+(\d+)\s+de\s+(\d+)\s+0(?:\.00)?\s*%/i,
     );
@@ -144,7 +200,7 @@ export function parseStatement(rows) {
       conflict: conflict || term <= billed,
     });
   }
-  return { ...result, plans };
+  return { ...result, plans, missing };
 }
 export async function readStatement(file) {
   if (file.size > 12000000) throw Error("Selecciona un PDF de hasta 12 MB.");

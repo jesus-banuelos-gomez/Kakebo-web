@@ -1,4 +1,4 @@
-import { compute, check, money, sum, addMonths } from "./ledger.js";
+import { validDate, compute, check, money, sum, addMonths } from "./ledger.js";
 import { $, esc, button, uuid, dateText, decimal, val, cents } from "./ui.js";
 function comparison(db, a, s) {
   if (!a.id || a.date > s.cut)
@@ -30,132 +30,184 @@ export function importCard(container, db, a, addPlan, sharedFile) {
     file.disabled = true;
     try {
       check(val("unit") === "MXN", "Esta lectura de BBVA solo admite MXN.");
-      const { readStatement } = await import("./statement.js");
+      const { readStatement, labels } = await import("./statement.js");
       const s = await readStatement(pdf);
       if (!panel.isConnected) return;
-      const mismatch =
-        s.deferred == null || s.deferred !== sum(s.plans, (p) => p.amount);
-      view.innerHTML =
-        "<h3>Revisión del corte</h3><p>Corte " +
-        dateText(s.cut) +
-        " · Vence " +
-        dateText(s.due) +
-        "</p><p>Deuda al corte " +
-        money(s.statement) +
-        " · Límite " +
-        money(s.limit) +
-        "</p><p>Mínimo " +
-        money(s.minimum) +
-        (s.combined == null
-          ? ""
-          : " · Mínimo con mensualidades " + money(s.combined)) +
-        " · Para no generar intereses " +
-        money(s.full) +
-        "</p><p>" +
-        comparison(db, a, s) +
-        "</p><p>" +
-        s.plans.length +
-        " planes encontrados. Marca solo los que ya existían al iniciar tu registro y que aún no has agregado. La cuota facturada va en el saldo regular del corte.</p>";
-      if (mismatch)
+      if (s.missing.length) {
+        view.innerHTML =
+          "<h3>Lectura parcial</h3><p>Encontré " +
+          s.plans.length +
+          " planes MSI. Completa los datos que no pude confirmar en el PDF para continuar.</p>";
+        for (const key of s.missing) {
+          const label = document.createElement("label");
+          label.textContent = labels[key];
+          const input = document.createElement("input");
+          input.type = ["cut", "due"].includes(key) ? "date" : "number";
+          if (input.type === "number") {
+            input.min = "0";
+            input.step = "0.01";
+          }
+          input.dataset.missing = key;
+          label.append(input);
+          view.append(label);
+        }
+        view.append(
+          button(
+            "Revisar datos",
+            () => {
+              for (const field of view.querySelectorAll("[data-missing]")) {
+                if (!field.value || !field.checkValidity()) {
+                  field.focus();
+                  field.reportValidity();
+                  return;
+                }
+                s[field.dataset.missing] =
+                  field.type === "date"
+                    ? field.value
+                    : Math.round(Number(field.value) * 100);
+              }
+              if (!validDate(s.cut) || !validDate(s.due) || s.due <= s.cut) {
+                alert("El vencimiento debe ser posterior al corte.");
+                return;
+              }
+              showReview(s);
+            },
+            "ghost",
+          ),
+        );
+      } else showReview(s);
+      function showReview(s) {
+        const mismatch =
+          s.deferred == null || s.deferred !== sum(s.plans, (p) => p.amount);
+        view.innerHTML =
+          "<h3>Revisión del corte</h3><p>Corte " +
+          dateText(s.cut) +
+          " · Vence " +
+          dateText(s.due) +
+          "</p><p>Deuda al corte " +
+          money(s.statement) +
+          " · Límite " +
+          money(s.limit) +
+          "</p><p>Mínimo " +
+          money(s.minimum) +
+          (s.combined == null
+            ? ""
+            : " · Mínimo con mensualidades " + money(s.combined)) +
+          " · Para no generar intereses " +
+          money(s.full) +
+          "</p><p>" +
+          comparison(db, a, s) +
+          "</p><p>" +
+          s.plans.length +
+          " planes encontrados. Marca solo los que ya existían al iniciar tu registro y que aún no has agregado. La cuota facturada va en el saldo regular del corte.</p>";
+        if (s.deferred != null && s.full + s.deferred !== s.statement)
+          view.insertAdjacentHTML(
+            "beforeend",
+            '<p class="red">Revisa los importes. El pago del corte más los cargos a meses no coincide con el total.</p>',
+          );
+        if (mismatch)
+          view.insertAdjacentHTML(
+            "beforeend",
+            '<p class="red">No pude conciliar el total de los planes. Verifica cada saldo antes de agregarlo.</p>',
+          );
+        const checks = [];
+        for (const p of s.plans) {
+          const row = document.createElement("label");
+          const duplicate =
+            [...document.querySelectorAll("fieldset[data-plan]")].some((el) => {
+              const id = el.dataset.plan;
+              return (
+                val("item" + id) === p.description &&
+                (cents("original" + id) === p.original ||
+                  cents("amount" + id) === p.amount)
+              );
+            }) ||
+            db.transactions.some(
+              (t) =>
+                t.account === a.id &&
+                t.months &&
+                t.amount === p.original &&
+                t.date === p.bought,
+            );
+          const reason = duplicate
+            ? "Posible duplicado. Revisa el plan existente."
+            : p.conflict
+              ? "Se detectó otra cuota del mismo plan o un plazo incompatible. Verifica con BBVA y agrega manualmente si corresponde."
+              : p.bought > val("date")
+                ? "Compra posterior al inicio. Regístrala manualmente."
+                : "";
+          row.innerHTML =
+            '<input type="checkbox"> ' +
+            esc(p.description) +
+            " · " +
+            dateText(p.bought) +
+            "<small>Original " +
+            money(p.original) +
+            " · Facturada " +
+            p.billed +
+            " de " +
+            p.term +
+            " por " +
+            money(p.quota) +
+            " · Pendiente " +
+            money(p.amount) +
+            "</small>" +
+            (reason ? '<small class="red">' + reason + "</small>" : "");
+          const box = row.querySelector("input");
+          box.disabled = Boolean(reason);
+          checks.push({ box, p });
+          view.append(row);
+        }
         view.insertAdjacentHTML(
           "beforeend",
-          '<p class="red">No pude conciliar el total de los planes. Verifica cada saldo antes de agregarlo.</p>',
+          "<p>Se actualizarán los campos del corte y el límite. Comprueba las próximas fechas estimadas antes de guardar.</p>",
         );
-      const checks = [];
-      for (const p of s.plans) {
-        const row = document.createElement("label");
-        const duplicate =
-          [...document.querySelectorAll("fieldset[data-plan]")].some((el) => {
-            const id = el.dataset.plan;
-            return (
-              val("item" + id) === p.description &&
-              (cents("original" + id) === p.original ||
-                cents("amount" + id) === p.amount)
-            );
-          }) ||
-          db.transactions.some(
-            (t) =>
-              t.account === a.id &&
-              t.months &&
-              t.amount === p.original &&
-              t.date === p.bought,
-          );
-        const reason = duplicate
-          ? "Posible duplicado. Revisa el plan existente."
-          : p.conflict
-            ? "Se detectó otra cuota del mismo plan o un plazo incompatible. Verifica con BBVA y agrega manualmente si corresponde."
-            : p.bought > val("date")
-              ? "Compra posterior al inicio. Regístrala manualmente."
-              : "";
-        row.innerHTML =
-          '<input type="checkbox"> ' +
-          esc(p.description) +
-          " · " +
-          dateText(p.bought) +
-          "<small>Original " +
-          money(p.original) +
-          " · Facturada " +
-          p.billed +
-          " de " +
-          p.term +
-          " por " +
-          money(p.quota) +
-          " · Pendiente " +
-          money(p.amount) +
-          "</small>" +
-          (reason ? '<small class="red">' + reason + "</small>" : "");
-        const box = row.querySelector("input");
-        box.disabled = Boolean(reason);
-        checks.push({ box, p });
-        view.append(row);
+        view.append(
+          button(
+            "Aplicar al formulario",
+            () => {
+              if (val("unit") !== "MXN" || !val("date")) {
+                alert("Revisa moneda y fecha de inicio.");
+                return;
+              }
+              if (
+                val("cut") &&
+                s.cut < val("cut") &&
+                !confirm(
+                  "Este corte es anterior al registrado. ¿Usar sus datos?",
+                )
+              )
+                return;
+              const picked = checks.filter(({ box }) => box.checked);
+              if (picked.some(({ p }) => p.bought > val("date"))) {
+                alert("Revisa la fecha de inicio.");
+                return;
+              }
+              if (val("cut") !== s.cut) $("#openingDue").value = "";
+              for (const key of [
+                "cut",
+                "due",
+                "statement",
+                "full",
+                "minimum",
+                "combined",
+                "limit",
+              ])
+                $("#" + key).value = ["cut", "due"].includes(key)
+                  ? s[key]
+                  : decimal(s[key]);
+              $("#cut").dispatchEvent(new Event("change"));
+              for (const { p } of picked)
+                addPlan({ ...p, id: uuid(), first: addMonths(s.due, 1) });
+              view.textContent =
+                "Se completaron los datos del corte y se añadieron " +
+                picked.length +
+                " planes al formulario. Verifica los importes antes de guardar.";
+            },
+            "ghost",
+          ),
+        );
       }
-      view.insertAdjacentHTML(
-        "beforeend",
-        "<p>Se actualizarán los campos del corte y el límite. Comprueba las próximas fechas estimadas antes de guardar.</p>",
-      );
-      view.append(
-        button(
-          "Aplicar al formulario",
-          () => {
-            if (val("unit") !== "MXN" || !val("date")) {
-              alert("Revisa moneda y fecha de inicio.");
-              return;
-            }
-            if (
-              val("cut") &&
-              s.cut < val("cut") &&
-              !confirm("Este corte es anterior al registrado. ¿Usar sus datos?")
-            )
-              return;
-            const picked = checks.filter(({ box }) => box.checked);
-            if (picked.some(({ p }) => p.bought > val("date"))) {
-              alert("Revisa la fecha de inicio.");
-              return;
-            }
-            if (val("cut") !== s.cut) $("#openingDue").value = "";
-            for (const key of [
-              "cut",
-              "due",
-              "statement",
-              "full",
-              "minimum",
-              "combined",
-              "limit",
-            ])
-              $("#" + key).value = ["cut", "due"].includes(key)
-                ? s[key]
-                : decimal(s[key]);
-            $("#cut").dispatchEvent(new Event("change"));
-            for (const { p } of picked)
-              addPlan({ ...p, id: uuid(), first: addMonths(s.due, 1) });
-            view.textContent =
-              "Se completaron los datos del corte y se añadieron " +
-              picked.length +
-              " planes al formulario. Verifica los importes antes de guardar.";
-          },
-          "ghost",
-        ),
-      );
     } catch (e) {
       view.textContent = e.message;
     } finally {
