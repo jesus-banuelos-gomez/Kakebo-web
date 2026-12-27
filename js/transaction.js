@@ -1,4 +1,7 @@
 import {
+  compute,
+  loanGroups,
+  loanStatus,
   paymentTargets,
   kinds,
   liquid,
@@ -50,6 +53,19 @@ export function editTransaction(db, t = {}) {
     return;
   }
   const find = (id) => db.accounts.find((a) => a.id === id);
+  const balances = compute(db);
+  const groups = new Map(
+    loanGroups(db.accounts, balances)
+      .filter((g) => g.parts.length > 1)
+      .map((g, i) => ["group:" + i, g]),
+  );
+  if (t.parts)
+    groups.set("group:saved", {
+      parts: t.parts,
+      amount: t.amount,
+      bank: find(t.parts[0].id).bank,
+      currency: find(t.account).currency,
+    });
   const list = (accounts) => [
     ["", "Selecciona una cuenta"],
     ...accounts.map((a) => [a.id, accountLabel(a, db.accounts)]),
@@ -74,7 +90,9 @@ export function editTransaction(db, t = {}) {
       };
       if (val("account") === "old") next.legacy = true;
       else next.account = val("account");
-      if (val("to")) next.to = val("to");
+      const group = groups.get(val("to"));
+      if (group) next.parts = group.parts;
+      else if (val("to")) next.to = val("to");
       if (val("plan")) next.plan = val("plan");
       if (val("months")) {
         next.months = Number(val("months"));
@@ -155,6 +173,29 @@ export function editTransaction(db, t = {}) {
     $("#paymentChoices").replaceChildren();
     $("#date").onchange = null;
     box.replaceChildren();
+    $("#amount").readOnly = false;
+    const group = groups.get(val("to"));
+    if (type === "payment" && group) {
+      $("#amount").value = decimal(group.amount);
+      $("#amount").readOnly = true;
+      suggestedAmount = true;
+      $("#paymentChoices").innerHTML =
+        "<strong>Un solo pago · " +
+        esc(group.bank) +
+        "</strong>" +
+        group.parts
+          .map(
+            (p) =>
+              '<div class="row">' +
+              esc(accountLabel(find(p.id), db.accounts)) +
+              "<b>" +
+              money(p.amount, group.currency) +
+              "</b></div>",
+          )
+          .join("") +
+        "<small>Confirma que el desglose coincide con el pago real. Para abonos distintos elige cada préstamo por separado.</small>";
+      return;
+    }
     if (type === "payment" && b) {
       box.innerHTML =
         "<details " +
@@ -193,6 +234,33 @@ export function editTransaction(db, t = {}) {
             false,
           ) +
           "<p>Elige un plan solo si el banco confirmó un abono directo a esa compra.</p>";
+      if (b.loanTotal) {
+        const status = loanStatus(b, balances.get(b.id));
+        box.querySelector("details").open = !!t.fee;
+        box.querySelector("summary").textContent =
+          "Cargos adicionales fuera del plan";
+        if (status.amount && !t.id)
+          $("#paymentChoices").append(
+            button(
+              "Cuota del " +
+                dateText(status.due) +
+                " · " +
+                money(status.amount, b.currency),
+              () => {
+                $("#amount").value = decimal(status.amount + cents("fee"));
+                suggestedAmount = true;
+              },
+              "ghost",
+            ),
+          );
+        $("#fee").oninput = clearSuggestion;
+        $("#paymentChoices").append(
+          Object.assign(document.createElement("small"), {
+            textContent:
+              "El total ya incluye los costos pactados. No vuelvas a sumar los intereses.",
+          }),
+        );
+      }
       if (b.type === "card") {
         const refresh = () => paymentOptions(b);
         $("#date").onchange = refresh;
@@ -277,12 +345,29 @@ export function editTransaction(db, t = {}) {
       box.innerHTML = select(
         "to",
         type === "payment" ? "Deuda a pagar" : "Cuenta de destino",
-        list(targets),
-        t.to,
+        t.parts
+          ? [["group:saved", "Pago conjunto guardado"]]
+          : [
+              ...list(targets),
+              ...[...groups]
+                .filter(
+                  ([, g]) => type === "payment" && g.currency === a.currency,
+                )
+                .map(([key, g]) => [
+                  key,
+                  g.bank +
+                    " · Pago conjunto " +
+                    dateText(g.date) +
+                    " · " +
+                    money(g.amount, g.currency),
+                ]),
+            ],
+        t.parts ? "group:saved" : t.to,
       );
       if (!targets.length)
         box.innerHTML +=
           "<p>Agrega una cuenta de destino en la misma moneda.</p>";
+      $("#to").disabled = !!t.parts;
       $("#to").onchange = details;
     }
     details();
@@ -341,6 +426,7 @@ export function editTransaction(db, t = {}) {
     $("#account").onchange = destinations;
     destinations();
   }
+  $("#type").disabled = !!t.parts;
   $("#type").onchange = sources;
   sources();
 }
@@ -358,6 +444,23 @@ export function historyList(container, db, rows, editable = true) {
       unit = a?.currency || "MXN";
     el.className = "entry";
     el.innerHTML = `<div class="row"><span><small>${dateText(t.date)} · ${kinds[t.type]}${t.months ? " · " + t.months + " MSI" : ""}</small><b>${esc(t.description)}</b><small>${esc(a?.name || "Histórico sin cuenta")}${b ? " → " + esc(b.name) : ""}</small></span><strong class="${t.type}">${money(t.amount, unit)}</strong></div>`;
+    if (t.parts)
+      el.innerHTML +=
+        "<small>Pago conjunto · " +
+        t.parts
+          .map(
+            (p) =>
+              esc(
+                accountLabel(
+                  db.accounts.find((x) => x.id === p.id),
+                  db.accounts,
+                ),
+              ) +
+              " " +
+              money(p.amount, unit),
+          )
+          .join(" + ") +
+        "</small>";
     if (t.fee)
       el.innerHTML +=
         "<small>Incluye cargos de " + money(t.fee, unit) + "</small>";

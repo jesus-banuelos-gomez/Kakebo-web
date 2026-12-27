@@ -100,6 +100,37 @@ export function plans(db, a) {
     };
   });
 }
+// En cuotas fijas el saldo representa pagos pactados, incluidos sus costos.
+export function loanStatus(a, balance) {
+  const paid = a.loanTotal - balance;
+  const completed = Math.floor(paid / a.payment);
+  const due = a.dates[completed - a.paidCount];
+  return {
+    paid,
+    completed,
+    due,
+    amount: Math.min(balance, a.payment - (paid % a.payment)),
+  };
+}
+export function loanGroups(accounts, balances) {
+  const groups = new Map();
+  for (const a of accounts) {
+    if (!a.loanTotal || !balances.get(a.id)) continue;
+    const { due, amount } = loanStatus(a, balances.get(a.id));
+    const key = JSON.stringify([a.bank, a.currency, due]);
+    const group = groups.get(key) || {
+      bank: a.bank,
+      currency: a.currency,
+      date: due,
+      amount: 0,
+      parts: [],
+    };
+    group.parts.push({ id: a.id, amount });
+    group.amount += amount;
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
 export function compute(db) {
   check(
     db?.version === 1 &&
@@ -193,7 +224,30 @@ export function compute(db) {
       check(amount(a.payment), "Falta el importe de pago.");
     if (a.type === "loan")
       check(amount(a.original) && a.original > 0, "Falta el capital original.");
-    if (a.original)
+    if (a.loanTotal !== undefined) {
+      check(
+        a.type === "loan" &&
+          amount(a.loanTotal) &&
+          a.loanTotal >= a.original &&
+          Number.isInteger(a.count) &&
+          a.count > 0 &&
+          a.count <= 360 &&
+          Number.isInteger(a.paidCount) &&
+          a.paidCount >= 0 &&
+          a.paidCount < a.count &&
+          a.payment > 0 &&
+          a.count * a.payment === a.loanTotal &&
+          a.initial === a.loanTotal - a.paidCount * a.payment,
+        "Revisa el total, el importe de la mensualidad y las cuotas pagadas.",
+      );
+      check(
+        Array.isArray(a.dates) &&
+          a.dates.length === a.count - a.paidCount &&
+          a.due === a.dates[0] &&
+          a.dates.every((d, i) => validDate(d) && (!i || d > a.dates[i - 1])),
+        "Revisa las fechas de las mensualidades. Deben ir en orden.",
+      );
+    } else if (a.original)
       check(
         a.initial <= a.original,
         "El capital pendiente supera el monto original.",
@@ -248,6 +302,23 @@ export function compute(db) {
         t.fee <= t.amount,
       "Movimiento inválido.",
     );
+    if (t.parts !== undefined) {
+      check(
+        t.type === "payment" &&
+          t.account &&
+          !t.to &&
+          !t.plan &&
+          !t.fee &&
+          Array.isArray(t.parts) &&
+          t.parts.length >= 2 &&
+          t.parts.every(
+            (p) => p && id(p.id) && amount(p.amount) && p.amount > 0,
+          ) &&
+          new Set(t.parts.map((p) => p.id)).size === t.parts.length &&
+          sum(t.parts, (p) => p.amount) === t.amount,
+        "Revisa el desglose del pago conjunto.",
+      );
+    }
     check(t.type === "payment" || !t.fee, "Comisión sin pago.");
     if (t.months != null)
       check(
@@ -274,6 +345,27 @@ export function compute(db) {
     const a = accounts.get(t.account),
       b = accounts.get(t.to),
       pair = ["payment", "transfer"].includes(t.type);
+    if (t.parts) {
+      const bank = accounts.get(t.parts[0].id)?.bank;
+      check(
+        a && liquid(a) && a.date <= t.date && balances.get(a.id) >= t.amount,
+        "Revisa la fecha y el saldo de la cuenta de origen del pago conjunto.",
+      );
+      for (const part of t.parts) {
+        const loan = accounts.get(part.id);
+        check(
+          loan?.loanTotal &&
+            loan.bank === bank &&
+            loan.currency === a.currency &&
+            loan.date <= t.date &&
+            balances.get(part.id) >= part.amount,
+          "Revisa las cuentas, fechas y saldos del pago conjunto.",
+        );
+        balances.set(part.id, balances.get(part.id) - part.amount);
+      }
+      balances.set(a.id, balances.get(a.id) - t.amount);
+      continue;
+    }
     check(
       a &&
         (!pair

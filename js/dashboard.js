@@ -1,5 +1,6 @@
 import { habit } from "./habit.js";
 import {
+  loanGroups,
   addMonths,
   billingCycle,
   today,
@@ -190,9 +191,22 @@ export function dashboard(db, balances) {
   }
   $("#month").onchange = refresh;
   refresh();
-  const events = [];
+  const events = loanGroups(accounts, balances).map((g) => ({
+    date: g.date,
+    amount: g.amount,
+    label:
+      (g.parts.length > 1 ? g.bank + " · Pago conjunto · " : "") +
+      g.parts
+        .map((p) =>
+          accountLabel(
+            accounts.find((a) => a.id === p.id),
+            accounts,
+          ),
+        )
+        .join(" + "),
+  }));
   for (const a of accounts) {
-    if (debt(a) && balances.get(a.id) > 0) {
+    if (!a.loanTotal && debt(a) && balances.get(a.id) > 0) {
       const cycle = a.type === "card" ? billingCycle(db, a) : null;
       if (a.due && cycle?.remaining !== 0)
         events.push({

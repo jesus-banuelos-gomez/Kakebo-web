@@ -1,5 +1,8 @@
 import { importCard, projection, acceptShare } from "./card.js";
 import {
+  loanStatus,
+  addMonths,
+  check,
   billingCycle,
   statementHistory,
   types,
@@ -147,7 +150,11 @@ function createField([id, label, type], a) {
 export function editAccount(db, a = { plans: [] }, sharedFile) {
   const bank = a.bank || "BBVA",
     locked = db.transactions.some(
-      (t) => a.id && (t.account === a.id || t.to === a.id),
+      (t) =>
+        a.id &&
+        (t.account === a.id ||
+          t.to === a.id ||
+          t.parts?.some((p) => p.id === a.id)),
     );
   form(
     a.id ? "Editar cuenta" : "Nueva cuenta",
@@ -188,6 +195,24 @@ export function editAccount(db, a = { plans: [] }, sharedFile) {
               : ["rate", "weekday"].includes(key)
                 ? Number(val(key))
                 : cents(key);
+      if (type === "loan" && val("loanMode") === "fixed") {
+        next.loanTotal = cents("loanTotal");
+        next.count = Number(val("count"));
+        next.paidCount = Number(val("paidCount"));
+        next.initial = next.loanTotal - next.paidCount * next.payment;
+        next.frequency = "Mensual";
+        next.dates = [
+          next.due,
+          ...Array.from(
+            document.querySelectorAll("#dates input"),
+            (e) => e.value,
+          ),
+        ];
+        check(
+          next.loanTotal === next.count * next.payment,
+          "El total debe coincidir con el número de cuotas por la mensualidad.",
+        );
+      }
       if (type === "card") {
         if (next.date <= next.cut || next.date > next.due)
           delete next.openingDue;
@@ -285,6 +310,178 @@ export function editAccount(db, a = { plans: [] }, sharedFile) {
     el.append(button("Quitar plan", () => el.remove(), "ghost"));
     $("#planList").append(el);
   }
+  function loanForm(data) {
+    const holder = $("#dynamic-fields");
+    holder.innerHTML =
+      select(
+        "loanMode",
+        "¿Cómo muestra tu préstamo la institución?",
+        [
+          ["fixed", "Mensualidades fijas con costos incluidos"],
+          ["capital", "Capital pendiente y cargos por separado"],
+        ],
+        data.id && !data.loanTotal ? "capital" : "fixed",
+      ) + '<div id="loanFields"></div>';
+    const mode = $("#loanMode");
+    mode.disabled = locked;
+    function draw() {
+      const box = $("#loanFields");
+      if (mode.value === "capital") {
+        box.innerHTML = accountFields.loan
+          .map((f) => createField(f, data.loanTotal ? {} : data))
+          .join("");
+        return;
+      }
+      box.innerHTML =
+        num("original", "Monto solicitado", data.original, true, 0.01) +
+        num(
+          "loanTotal",
+          "Total a pagar desde el inicio, con intereses",
+          data.loanTotal,
+          true,
+          0.01,
+        ) +
+        input(
+          "count",
+          "Número total de mensualidades",
+          data.count,
+          "number",
+          'min="1" max="360"',
+        ) +
+        input(
+          "paidCount",
+          "Mensualidades ya pagadas al iniciar el registro",
+          data.paidCount ?? 0,
+          "number",
+          'min="0" max="359"',
+        ) +
+        num(
+          "payment",
+          "Importe de cada mensualidad",
+          data.payment,
+          true,
+          0.01,
+        ) +
+        '<small>Si dejas el importe vacío, se calcula con el total y el plazo. No registres otra vez las cuotas que ya pagaste al iniciar.</small><div id="loanPreview" role="status"></div>' +
+        day(
+          "due",
+          "Primer vencimiento pendiente al iniciar",
+          data.due || "",
+          true,
+          false,
+        ) +
+        '<details id="calendar"><summary>Revisar fechas de las siguientes cuotas</summary><small>Fechas estimadas. Ajusta cada una según el calendario del préstamo.</small><div id="dates"></div></details>';
+      let auto = !data.payment;
+      const custom = new Map(
+        (data.dates || []).slice(1).map((d, i) => [i + 1, d]),
+      );
+      function update() {
+        const count = Number(val("count")),
+          paid = Number(val("paidCount")),
+          total = cents("loanTotal"),
+          remaining = count - paid;
+        const valid =
+          Number.isInteger(count) &&
+          count > 0 &&
+          count <= 360 &&
+          Number.isInteger(paid) &&
+          paid >= 0 &&
+          remaining > 0;
+        if (auto)
+          $("#payment").value =
+            valid && total && total % count === 0
+              ? (total / count / 100).toFixed(2)
+              : "";
+        const quota = cents("payment"),
+          fmt = (n) => money(n, val("unit"));
+        $("#loanPreview").textContent = !valid
+          ? "Indica cuántas cuotas son en total y cuántas ya pagaste."
+          : !total
+            ? ""
+            : quota * count !== total
+              ? "Comprueba el importe. Todas las mensualidades deben ser iguales."
+              : total < cents("original")
+                ? "El total es menor al monto solicitado."
+                : "Pagado al inicio · " +
+                  fmt(paid * quota) +
+                  " · Pendiente · " +
+                  fmt(remaining * quota) +
+                  " · Costo del financiamiento · " +
+                  fmt(total - cents("original"));
+        $("#calendar").hidden = !valid || remaining < 2 || !val("due");
+        $("#dates").innerHTML = $("#calendar").hidden
+          ? ""
+          : Array.from({ length: remaining - 1 }, (_, i) =>
+              day(
+                "due" + (i + 1),
+                "Cuota " + (paid + i + 2),
+                custom.get(i + 1) || addMonths(val("due"), i + 1),
+                true,
+                false,
+              ),
+            ).join("");
+      }
+      if (!data.id) {
+        const previous = db.accounts.find(
+          (x) =>
+            x.loanTotal && x.bank === val("bank") && x.currency === val("unit"),
+        );
+        if (previous) {
+          const copy = button(
+            "Usar fechas de " + previous.name,
+            () => {
+              const remaining = Number(val("count")) - Number(val("paidCount"));
+              if (remaining !== previous.dates.length) {
+                alert(
+                  "Para copiar las fechas debe coincidir la cantidad de cuotas pendientes al inicio.",
+                );
+                return;
+              }
+              $("#due").value = previous.dates[0];
+              previous.dates.slice(1).forEach((d, i) => custom.set(i + 1, d));
+              update();
+              $("#calendar").open = true;
+            },
+            "ghost",
+          );
+          $("#calendar").before(copy);
+        }
+      }
+      $("#dates").oninput = (e) =>
+        custom.set(Number(e.target.id.slice(3)), e.target.value);
+      $("#calendar").addEventListener(
+        "invalid",
+        () => ($("#calendar").open = true),
+        true,
+      );
+      for (const key of [
+        "original",
+        "loanTotal",
+        "paidCount",
+        "count",
+        "payment",
+        "due",
+      ]) {
+        $("#" + key).oninput = () => {
+          if (key === "payment") auto = false;
+          update();
+        };
+      }
+      $("#payment").onblur = () => {
+        if (!val("payment")) {
+          auto = true;
+          update();
+        }
+      };
+      $("#unit").onchange = update;
+      update();
+    }
+    mode.onchange = () => {
+      $("#unit").onchange = null;
+      draw();
+    };
+    draw();
+  }
   function renderFields() {
     const type = val("type"),
       selected = type === a.type ? a : {};
@@ -301,6 +498,7 @@ export function editAccount(db, a = { plans: [] }, sharedFile) {
       .join("");
     $("#plans").replaceChildren();
     $("#date").onchange = $("#unit").onchange = null;
+    if (type === "loan") loanForm(selected);
     if (type === "card") {
       const fields = $("#dynamic-fields");
       const initial = $("#initial");
@@ -466,7 +664,49 @@ export function accounts(db, balances) {
     if (a.limit)
       el.innerHTML +=
         "<p>Crédito libre " + fmt(a.limit - n) + " de " + fmt(a.limit) + "</p>";
-    if (debt(a) && a.initial && n <= a.initial)
+    if (a.loanTotal) {
+      const state = loanStatus(a, n);
+      el.innerHTML +=
+        "<small>Pagado " +
+        fmt(state.paid) +
+        " de " +
+        fmt(a.loanTotal) +
+        '</small><progress max="' +
+        a.loanTotal +
+        '" value="' +
+        state.paid +
+        '"></progress><b>' +
+        state.completed +
+        " de " +
+        a.count +
+        " cuotas pagadas · " +
+        ((100 * state.paid) / a.loanTotal).toFixed(1) +
+        "%</b><p>Solicitado " +
+        fmt(a.original) +
+        " · Costo del financiamiento " +
+        fmt(a.loanTotal - a.original) +
+        "</p>" +
+        (n
+          ? "<p>Próximo pago · " +
+            fmt(state.amount) +
+            " el " +
+            dateText(state.due) +
+            "</p><details><summary>Calendario pendiente</summary>" +
+            a.dates
+              .slice(state.completed - a.paidCount)
+              .map(
+                (d, i) =>
+                  '<div class="row">' +
+                  dateText(d) +
+                  "<b>" +
+                  fmt(i ? a.payment : state.amount) +
+                  "</b></div>",
+              )
+              .join("") +
+            "</details>"
+          : "<p>Préstamo liquidado</p>");
+    }
+    if (!a.loanTotal && debt(a) && a.initial && n <= a.initial)
       el.innerHTML +=
         "<small>Reducción de deuda inicial · " +
         Math.round((1 - n / a.initial) * 100) +
@@ -553,7 +793,7 @@ export function accounts(db, balances) {
             .join("") +
           "</details>";
     }
-    if (a.due && n && a.type !== "card")
+    if (!a.loanTotal && a.due && n && a.type !== "card")
       el.innerHTML +=
         "<p>Vence el " +
         dateText(a.due) +
