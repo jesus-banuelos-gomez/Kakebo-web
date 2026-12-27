@@ -22,7 +22,7 @@ import {
   input,
   val,
 } from "./ui.js";
-import { editTransaction, historyList } from "./transaction.js";
+import { editTransaction } from "./transaction.js";
 function nextDeposit(a) {
   const date = new Date(today() + "T12:00Z");
   if (a.type === "pay" && a.weekday != null)
@@ -114,8 +114,7 @@ export function dashboard(db, balances) {
   block.innerHTML = `<article class="hero"><small>Disponible · ${c}</small><strong class="amount">${fmt(total(liquid))}</strong><div class="split"><div>Vales<small>${fmt(total((a) => a.type === "voucher"))}</small></div><div>Deuda total<small>${fmt(total(debt))}</small></div></div><div class="actions"><a class="cta" href="${accounts.length ? "add.html#new" : "cuentas.html#new"}">+ ${accounts.length ? "Movimiento" : "Primera cuenta en " + c}</a><a href="cuentas.html">Mis cuentas →</a></div></article>
 <div class="grid" id="overview"><article><div class="head"><h2>Balance mensual</h2>${input("month", "Periodo", today().slice(0, 7), "month")}</div><div class="chart-key"><span>Ingresos</span><span>Gastos</span></div><div id="trend" aria-label="Comparación de seis meses"></div><div id="totals" aria-live="polite"></div></article>
 <article><div class="head"><h2>Mis cuentas hoy</h2><a href="cuentas.html#new">+ Cuenta</a></div><div id="holdings"></div></article></div>
-<div class="grid" id="planning"><article><h2>Agenda</h2><div id="agenda"></div></article></div>
-<article><div class="head"><h2>Últimos movimientos</h2><a href="add.html">Ver todos →</a></div><div id="recent"></div></article>`;
+<div class="grid" id="planning"><article><h2>Agenda</h2><div id="agenda"></div></article></div>`;
   $("main").append(block);
   habit(db, block);
   $("#planning").prepend(block.querySelector(".habit"));
@@ -179,17 +178,6 @@ export function dashboard(db, balances) {
       (rows.some((t) => t.legacy)
         ? "<p>Incluye registros anteriores sin cuenta. Estos no cambian tus saldos.</p>"
         : "");
-    historyList(
-      $("#recent"),
-      db,
-      rows
-        .slice()
-        .reverse()
-        .sort((a, b) => order(b, a))
-        .slice(0, 5)
-        .reverse(),
-      false,
-    );
   }
   function refresh() {
     const picker = $("#month");
