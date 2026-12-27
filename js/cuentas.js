@@ -84,6 +84,8 @@ const accountFields = {
     ["cut", "Fecha de corte", "date"],
     due,
     ["minimum", "Pago mínimo"],
+    ["rate", "Tasa de interés anual (%) · opcional"],
+    ["interest", "Intereses cobrados en el periodo (opcional)"],
     ["full", "Pago para no generar intereses del corte"],
     [
       "openingDue",
@@ -135,7 +137,9 @@ function createField([id, label, type], a) {
     id,
     label,
     a[id],
-    !["expected", "statement", "combined", "openingDue"].includes(id),
+    !["interest", "expected", "statement", "combined", "openingDue"].includes(
+      id,
+    ),
     id === "limit" || id === "original" ? 0.01 : 0,
   );
 }
@@ -316,9 +320,15 @@ export function editAccount(db, a = { plans: [] }, sharedFile) {
         initial.parentElement.firstChild.textContent = current
           ? "¿Cuánto debes en total hoy?"
           : "¿Cuánto debías en total ese día?";
-        $("#debtHint").textContent = current
-          ? "Busca la deuda total en la app de tu banco. Incluye lo que falta por pagar a meses sin intereses. Registra solo las compras y pagos que hagas a partir de ahora."
-          : "Usa la deuda total de esa fecha, incluidos los meses sin intereses. Registra solo compras y pagos posteriores que aún no estén incluidos.";
+        $("#debtHint").textContent =
+          val("date") === val("cut") &&
+          val("cut") &&
+          val("statement") &&
+          cents("initial") === cents("statement")
+            ? "Saldo del corte. Registra desde el día siguiente solo las compras y pagos que no aparezcan ya en el estado. Revisa también la fecha y el saldo de la cuenta desde la que pagaste."
+            : current
+              ? "Busca la deuda total en la app de tu banco. Incluye lo que falta por pagar a meses sin intereses. Registra solo las compras y pagos que hagas a partir de ahora."
+              : "Usa la deuda total de esa fecha, incluidos los meses sin intereses. Registra solo compras y pagos posteriores que aún no estén incluidos.";
       };
       $("#plans").innerHTML =
         '<details><summary>Compras a meses sin intereses (opcional)</summary><p>Estas compras ya forman parte de tu deuda. Puedes detallarlas más adelante.</p><div id="planList"></div></details>';
@@ -339,7 +349,10 @@ export function editAccount(db, a = { plans: [] }, sharedFile) {
         opening.disabled = opening.parentElement.hidden;
       };
       let copiedDate = "";
-      initial.oninput = () => { copiedDate = ""; };
+      initial.oninput = () => {
+        explain();
+        copiedDate = "";
+      };
       $("#date").onchange = () => {
         if (copiedDate && copiedDate !== val("date")) {
           initial.value = "";
@@ -370,6 +383,7 @@ export function editAccount(db, a = { plans: [] }, sharedFile) {
             $("#date").value = val("cut");
             initial.value = val("statement");
             copiedDate = val("cut");
+            opening.value = "";
             toggle();
             initial.focus();
           },
@@ -384,7 +398,7 @@ export function editAccount(db, a = { plans: [] }, sharedFile) {
             !$("#statement").validity.valid;
           if (!useCut.hidden)
             useCut.textContent =
-              "Usar deuda del " +
+              "Empezar desde el corte del " +
               dateText(val("cut")) +
               " · " +
               money(cents("statement"), val("unit"));
@@ -470,6 +484,10 @@ export function accounts(db, balances) {
         "<p>Corte " + dateText(a.cut) + " · Mínimo " + fmt(a.minimum) + "</p>";
     if (a.type === "card") {
       el.innerHTML +=
+        (a.rate != null ? "<small>Tasa anual · " + a.rate + "%</small>" : "") +
+        (a.interest != null
+          ? "<small>Intereses del periodo · " + fmt(a.interest) + "</small>"
+          : "") +
         "<p>Deuda al corte · " +
         (a.statement != null ? fmt(a.statement) : "Sin registrar") +
         "</p>" +
@@ -513,7 +531,7 @@ export function accounts(db, balances) {
         "</b></div><small>" +
         (c.remaining === null
           ? "Tu seguimiento empezó después del corte. Revisa el pendiente en tu banco."
-          : "Se descuentan los abonos netos registrados hasta el vencimiento. Verifica su aplicación en tu banco.") +
+          : "Se descuentan los abonos generales netos hasta el vencimiento. Los abonos dirigidos a planes se revisan por separado. Verifica su aplicación en tu banco.") +
         "</small></div>";
       if (a.history?.length)
         el.innerHTML +=

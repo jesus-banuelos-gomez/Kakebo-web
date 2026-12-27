@@ -144,6 +144,7 @@ export function compute(db) {
       "expected",
       "statement",
       "combined",
+      "interest",
     ])
       if (a[k] != null) check(amount(a[k]), "Importe de cuenta inválido.");
     for (const k of ["due", "cut"])
@@ -334,7 +335,7 @@ export function compute(db) {
               [...pending.values()].filter((p) => p.account === x.id),
               (p) => p.left,
             ),
-          "El pago excede la deuda normal. Selecciona el plan MSI correspondiente o divide el pago.",
+          "El pago supera la deuda fuera de los planes. Verifica el saldo pendiente de cada plan y la distribución del abono con tu banco.",
         );
     }
   }
@@ -367,7 +368,7 @@ export function billingCycle(db, a) {
   const reduction = (t) => t.amount - t.fee;
   const paid = sum(payments, reduction);
   const inTime = sum(
-    payments.filter((t) => t.date <= a.due),
+    payments.filter((t) => !t.plan && t.date <= a.due),
     reduction,
   );
   const base = partial ? a.openingDue : a.full;
@@ -387,12 +388,33 @@ export function billingCycle(db, a) {
       );
   return { charges, paid, inTime, partial, remaining, balanceAtCut };
 }
+// Los importes son alternativas del mismo corte. No se suman entre sí.
+export function paymentTargets(db, card, date, editingId) {
+  if (!date || date <= card.cut || date > card.due || date < card.date)
+    return [];
+  const rows = db.transactions.filter(
+    (t) => t.id !== editingId && t.date <= date,
+  );
+  const cycle = billingCycle({ transactions: rows }, card);
+  if (cycle.remaining == null) return [];
+  const targets = [["Para no generar intereses", cycle.remaining]];
+  // Si falta historial, solo conocemos el pendiente que confirmó el usuario.
+  if (!cycle.partial) {
+    if (card.combined != null)
+      targets.push([
+        "Mínimo con mensualidades",
+        Math.max(0, card.combined - cycle.inTime),
+      ]);
+    targets.push(["Mínimo", Math.max(0, card.minimum - cycle.inTime)]);
+  }
+  return targets;
+}
 export function statementHistory(a, next) {
   const prior = a.history || [];
   if (!a.id || a.type !== "card" || a.cut === next.cut) return prior;
-  const { cut, due, full, statement, openingDue } = a;
+  const { cut, due, full, statement, openingDue, interest, rate } = a;
   return [
     ...prior.filter((h) => h.cut !== cut && h.cut !== next.cut),
-    { cut, due, full, statement, openingDue },
+    { cut, due, full, statement, openingDue, interest, rate },
   ].sort((x, y) => y.cut.localeCompare(x.cut));
 }

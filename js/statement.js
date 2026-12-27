@@ -123,7 +123,22 @@ export function parseStatement(rows) {
         "",
     );
   const due = field(/fechalimitedepago/, date);
+  // En BBVA el CAT y la tasa anual comparten renglón, en ese orden.
+  const header = lines.findIndex((line) =>
+    line.includes("cat:tasadeinteresanualvariable"),
+  );
+  const rates =
+    header < 0
+      ? []
+      : lines
+          .slice(header, header + 5)
+          .map((line) =>
+            /^\d+(?:\.\d+)?%siniva(\d+(?:\.\d{1,2})?)%$/.exec(line),
+          )
+          .filter(Boolean);
   const result = {
+    rate: rates.length === 1 ? Number(rates[0][1]) : null,
+    interest: field(/^montodeintereses(?:\d{1,2})?\+/, price),
     cut,
     due: due && due > cut ? due : null,
     statement: field(/saldodeudortotal/, price),

@@ -1,4 +1,5 @@
 import {
+  paymentTargets,
   kinds,
   liquid,
   debt,
@@ -24,10 +25,25 @@ import {
   actions,
   commit,
   discard,
+  decimal,
   accountLabel,
   dateText,
   currencyPicker,
 } from "./ui.js";
+function merchantSuggestions(db) {
+  const counts = new Map();
+  const rows = db.transactions
+    .filter((t) => t.type === "expense")
+    .reverse()
+    .sort((a, b) => order(b, a));
+  for (const t of rows) {
+    const name = t.description.trim();
+    const key = name.toLowerCase().replace(/\s+/g, " ");
+    if (!counts.has(key)) counts.set(key, { name, count: 0 });
+    counts.get(key).count++;
+  }
+  return [...counts.values()].sort((a, b) => b.count - a.count);
+}
 export function editTransaction(db, t = {}) {
   if (!db.accounts.length && !t.legacy) {
     location.href = "cuentas.html#new";
@@ -41,10 +57,11 @@ export function editTransaction(db, t = {}) {
   form(
     t.id ? "Editar movimiento" : "Nuevo movimiento",
     select("type", "Operación", Object.entries(kinds), t.type || "expense") +
-      '<div id="from"></div><div id="destination"></div>' +
+      day("date", "Fecha", t.date) +
+      '<div id="from"></div><div id="destination"></div><div id="paymentChoices"></div>' +
       num("amount", "Importe total", t.amount, true, 0.01) +
       input("description", "Descripción", t.description) +
-      day("date", "Fecha", t.date) +
+      '<div id="merchants"></div>' +
       '<div id="details"></div>',
     () => {
       const next = {
@@ -74,29 +91,97 @@ export function editTransaction(db, t = {}) {
       });
     },
   );
+  let suggestedAmount = false;
+  $("#amount").addEventListener("input", () => {
+    suggestedAmount = false;
+  });
+  function clearSuggestion() {
+    if (suggestedAmount) $("#amount").value = "";
+    suggestedAmount = false;
+  }
+  function paymentOptions(card) {
+    clearSuggestion();
+    const box = $("#paymentChoices");
+    box.replaceChildren();
+    if (val("plan")) {
+      box.textContent =
+        "Abono a un plan específico. Reduce ese plan y la deuda total. Confirma con el banco cómo se aplicó.";
+      return;
+    }
+    const date = val("date");
+    const targets = paymentTargets(db, card, date, t.id);
+    box.innerHTML =
+      "<strong>Corte del " +
+      dateText(card.cut) +
+      " · Vence " +
+      dateText(card.due) +
+      "</strong>";
+    if (!targets.length) {
+      const reason =
+        date <= card.cut || date > card.due
+          ? "La fecha está fuera del periodo de pago de este corte."
+          : "Falta confirmar cuánto quedaba por pagar al iniciar el registro.";
+      box.append(document.createElement("p"));
+      box.lastChild.textContent = reason + " Escribe el abono real.";
+      return;
+    }
+    const options = document.createElement("div");
+    options.className = "actions";
+    for (const [label, amount] of targets) {
+      const option = button(
+        label + " · " + money(amount, card.currency),
+        () => {
+          $("#amount").value = decimal(amount + cents("fee"));
+          suggestedAmount = true;
+          $("#amount").focus();
+        },
+        "ghost",
+      );
+      option.disabled = !amount;
+      options.append(option);
+    }
+    box.append(options);
+    box.insertAdjacentHTML(
+      "beforeend",
+      "<small>Estimaciones al día del pago. Elige una opción o escribe lo que abonaste. Ya se restaron los pagos generales registrados hasta esa fecha. El pago para no generar intereses incluye las mensualidades del corte. El mínimo por sí solo no confirma que estén cubiertas. Verifica en tu banco.</small>",
+    );
+  }
   function details() {
     const type = val("type"),
       a = find(val("account")),
       b = find(val("to")),
       box = $("#details");
+    clearSuggestion();
+    $("#paymentChoices").replaceChildren();
+    $("#date").onchange = null;
     box.replaceChildren();
     if (type === "payment" && b) {
       box.innerHTML =
+        "<details " +
+        (t.fee || t.plan || b.type !== "card" ? "open" : "") +
+        "><summary>Cargos adicionales y pagos dirigidos</summary>" +
         num(
           "fee",
-          "Intereses y comisiones incluidos en el pago",
+          "Cargos incluidos en el pago que no estaban en la deuda",
           t.fee ?? 0,
           false,
         ) +
-        "<p>Solo estos cargos se cuentan como gasto. El resto reduce tu deuda. Actualiza la próxima fecha en Cuentas al recibir tu estado de cuenta.</p>";
+        "<p>Deja cero si ya se incluyeron en la deuda del corte. Los cargos adicionales se suman al importe sugerido y cuentan como gasto.</p>";
+      box
+        .querySelector("details")
+        .addEventListener(
+          "invalid",
+          (e) => (e.currentTarget.open = true),
+          true,
+        );
       const ps = plans(db, b).filter((p) => p.remaining || p.id === t.plan);
       if (ps.length)
-        box.innerHTML +=
+        box.querySelector("details").innerHTML +=
           select(
             "plan",
-            "Aplicar abono a",
+            "Destino confirmado por el banco",
             [
-              ["", "Deuda fuera de MSI"],
+              ["", "Pago general de la tarjeta"],
               ...ps.map((p) => [
                 p.id,
                 p.description +
@@ -107,7 +192,14 @@ export function editTransaction(db, t = {}) {
             t.plan,
             false,
           ) +
-          "<p>Si cubres varios conceptos, registra cada parte por separado.</p>";
+          "<p>Elige un plan solo si el banco confirmó un abono directo a esa compra.</p>";
+      if (b.type === "card") {
+        const refresh = () => paymentOptions(b);
+        $("#date").onchange = refresh;
+        $("#fee").oninput = refresh;
+        if ($("#plan")) $("#plan").onchange = refresh;
+        refresh();
+      }
     }
     if (type === "expense" && a?.type === "card") {
       box.innerHTML =
@@ -197,6 +289,36 @@ export function editTransaction(db, t = {}) {
   }
   function sources() {
     const type = val("type");
+    const merchants = $("#merchants"),
+      description = $("#description");
+    merchants.replaceChildren();
+    description.removeAttribute("list");
+    description.parentElement.firstChild.textContent =
+      type === "expense" ? "Comercio o descripción" : "Descripción";
+    if (type === "expense") {
+      const options = merchantSuggestions(db);
+      const list = document.createElement("datalist");
+      list.id = "merchantList";
+      for (const { name } of options) list.append(new Option(name, name));
+      merchants.append(list);
+      description.setAttribute("list", list.id);
+      const frequent = options.filter((x) => x.count >= 2).slice(0, 3);
+      if (frequent.length) {
+        const shortcuts = document.createElement("div");
+        shortcuts.className = "actions";
+        for (const { name } of frequent)
+          shortcuts.append(
+            button(
+              name,
+              () => {
+                description.value = name;
+              },
+              "ghost",
+            ),
+          );
+        merchants.append(shortcuts);
+      }
+    }
     const choices = list(
       db.accounts.filter((a) =>
         type === "income"

@@ -95,11 +95,15 @@ export function importCard(container, db, a, addPlan, sharedFile) {
             : " · Mínimo con mensualidades " + money(s.combined)) +
           " · Para no generar intereses " +
           money(s.full) +
+          (s.rate == null ? "" : " · Tasa anual variable " + s.rate + "%") +
+          (s.interest == null
+            ? ""
+            : " · Intereses del periodo " + money(s.interest)) +
           "</p><p>" +
           comparison(db, a, s) +
           '</p></details><details class="reviewPlans"><summary>' +
           s.plans.length +
-          " compras a meses (opcional)</summary><p>Marca solo los que ya existían al iniciar tu registro y que aún no has agregado. La cuota facturada va en el saldo regular del corte.</p></details>";
+          " compras a meses (opcional)</summary><p>Marca solo los que ya existían al iniciar tu registro y que aún no has agregado. La mensualidad facturada ya está en el pago del corte. Aquí se desglosan las futuras.</p></details>";
         if (s.deferred != null && s.full + s.deferred !== s.statement)
           view.insertAdjacentHTML(
             "beforeend",
@@ -191,11 +195,13 @@ export function importCard(container, db, a, addPlan, sharedFile) {
                 "full",
                 "minimum",
                 "combined",
+                "interest",
                 "limit",
               ])
                 $("#" + key).value = ["cut", "due"].includes(key)
                   ? s[key]
                   : decimal(s[key]);
+              $("#rate").value = s.rate ?? "";
               $("#cut").dispatchEvent(new Event("change"));
               for (const { p } of picked)
                 addPlan({ ...p, id: uuid(), first: addMonths(s.due, 1) });
