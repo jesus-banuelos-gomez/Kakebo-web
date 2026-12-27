@@ -56,6 +56,7 @@ const choices = {
   Efectivo: ["cash", "saving"],
   Pluxee: ["voucher"],
   "Mercado Libre": ["line", "loan", "digital"],
+  "Mercado Pago": ["debit", "card", "saving", "loan"],
 };
 const regular = [
   "pay",
@@ -631,11 +632,18 @@ export function editAccount(db, a = { plans: [] }, sharedFile) {
             banks.includes(bank) ? "" : bank,
           )
         : "";
-    const items = choices[b] || (b === "other" ? Object.keys(types) : regular);
+    const items = [
+      ...(choices[b] || (b === "other" ? Object.keys(types) : regular)),
+    ];
+    // Conservar el tipo original de cuentas creadas antes del filtro.
+    if (a.id && b === a.bank && !items.includes(a.type)) items.push(a.type);
     $("#typeBox").innerHTML = select(
       "type",
       "Tipo de cuenta",
-      items.map((k) => [k, types[k]]),
+      items.map((k) => [
+        k,
+        b === "Mercado Pago" && k === "debit" ? "Tarjeta de débito" : types[k],
+      ]),
       a.type,
     );
     $("#type").disabled = locked;
