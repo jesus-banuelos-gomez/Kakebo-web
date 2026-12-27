@@ -1,6 +1,6 @@
 import { compute, check, today, validDate } from "./ledger.js";
 import { exportFile, save, finish } from "./storage.js";
-import { $, button, actions, dateText } from "./ui.js";
+import { $, button, actions, dateText, template } from "./ui.js";
 const key = "kakebo.backup";
 const addDays = (date, n) =>
   new Date(Date.parse(date) + n * 86400000).toISOString().slice(0, 10);
@@ -84,7 +84,7 @@ function status() {
 }
 function create(db) {
   const modal = $("dialog");
-  modal.innerHTML = `<form><h2>Crear respaldo</h2><p>Se guardará un archivo JSON con tu perfil, cuentas y movimientos. Conserva una copia fuera del navegador, en una carpeta privada.</p><label><input type="checkbox" id="encrypt" checked> Proteger con contraseña</label><div id="secret"><label>Contraseña de 12 caracteres o más<input type="password" autocomplete="new-password" id="pass" minlength="12" required></label><label>Repetir contraseña<input type="password" autocomplete="new-password" id="repeat" required></label><p>Sin esta contraseña no podrás restaurar la copia. Kakebo no la guarda.</p></div><p id="plain" hidden>El archivo será legible por quien tenga acceso a él.</p><p role="alert"></p><button id="download">Descargar copia</button> <button id="cancel" type="button" class="ghost">Cancelar</button></form>`;
+  modal.replaceChildren(template("backupForm"));
   modal.showModal();
   $("#encrypt").onchange = () => {
     const active = $("#encrypt").checked;
@@ -115,8 +115,7 @@ function create(db) {
         encrypted ? "kakebo-protegido" : "kakebo",
       );
       update({ requested: date });
-      modal.innerHTML =
-        "<h2>Comprueba tu descarga</h2><p>Busca el archivo en Descargas. Confirma solo si lo encuentras. El navegador no avisa a Kakebo si cancelas la descarga.</p>";
+      modal.replaceChildren(template("backupConfirmation"));
       actions(modal, [
         button("Ya guardé el archivo", () => {
           update({ last: date, snooze: null });
@@ -245,8 +244,6 @@ export function backups(db) {
   const { next, text } = status();
   const panel = $("#backups");
   if (panel) {
-    panel.innerHTML =
-      "<h2>Respaldo semanal</h2><p>El aviso aparece al abrir Kakebo. Elige el archivo tú mismo al restaurar. Guarda una copia antes de cambiar de equipo o dirección.</p>";
     const note = document.createElement("p");
     note.textContent =
       text +
@@ -271,8 +268,7 @@ export function backups(db) {
       return;
     const banner = document.createElement("article");
     banner.id = "reminder";
-    banner.innerHTML =
-      "<h2>Es momento de respaldar</h2><p>Guarda una copia fuera del navegador para poder recuperar tus datos si los borras.</p>";
+    banner.replaceChildren(template("backupReminder"));
     actions(banner, [
       button("Crear respaldo", () => create(db)),
       button(

@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="es-MX">
+  <head>
+    <meta charset="utf-8" />
+    <title>Plantillas de Kakebo</title>
+  </head>
+  <body>
+    <template id="formShell"
+      ><form autocomplete="off">
+        <div class="head">
+          <h2></h2>
+          <button type="button" class="ghost" id="close" aria-label="Cerrar">
+            ✕
+          </button>
+        </div>
+        <p role="alert"></p>
+        <button class="wide"></button></form
+    ></template>
+    <template id="profileFields">
+      <p>
+        Usaremos tu apodo o tu nombre para saludarte. Tu perfil queda en este
+        navegador y se incluye en tus respaldos.
+      </p>
+      <label
+        >Nombre<input
+          id="firstName"
+          maxlength="120"
+          autocomplete="given-name"
+          required
+      /></label>
+      <label
+        >Apellido<input
+          id="lastName"
+          maxlength="120"
+          autocomplete="family-name"
+          required
+      /></label>
+      <label
+        >Fecha de nacimiento<input
+          id="birth"
+          type="date"
+          autocomplete="bday"
+          required
+      /></label>
+      <small id="age" aria-live="polite"></small>
+      <label
+        >Apodo (opcional)<input
+          id="nickname"
+          maxlength="120"
+          autocomplete="nickname"
+      /></label>
+    </template>
+    <template id="guidePage"
+      ><small>GUÍA DE INICIO · <span></span></small><progress></progress>
+      <div class="guideText"></div>
+      <div data-install></div
+    ></template>
+    <template id="guideSlides"
+      ><section>
+        <h2>Bienvenido a Kakebo</h2>
+        <p>
+          Tu dinero, a tu ritmo. Empieza registrando tus cuentas y anota cada
+          compra donde la pagaste.
+        </p>
+      </section>
+      <section>
+        <h2>Tus datos se quedan aquí</h2>
+        <p>
+          Tus registros se guardan en el navegador de este dispositivo. La app
+          se conecta para descargar archivos y actualizaciones. El alojamiento
+          puede registrar visitas. No hay sincronización, anuncios ni analítica
+          integrada.
+        </p>
+      </section>
+      <section>
+        <h2>Protege tu información</h2>
+        <p>
+          Los datos del navegador se guardan sin cifrado propio. Protege tus
+          respaldos con contraseña. Quien use este perfil puede ver tus datos.
+          No ingreses NIP ni números de tarjeta. Borrar datos del sitio puede
+          eliminar tu historial. Exporta respaldos desde Ajustes.
+        </p>
+      </section>
+      <section>
+        <h2>Empieza con lo que tienes</h2>
+        <p>
+          Registra el saldo de hoy. No vuelvas a registrar compras ya incluidas.
+          En tarjetas, indica la deuda completa y desglosa los MSI pendientes.
+        </p>
+      </section>
+      <section>
+        <h2>Un gasto, una sola vez</h2>
+        <p>
+          Una compra a crédito aumenta la deuda. Usa Pago de deuda al liquidarla
+          y Transferencia para retirar efectivo de tu nómina. Las fechas son
+          recordatorios. Confirma cada depósito o pago.
+        </p>
+      </section></template
+    >
+    <template id="backupForm"
+      ><form>
+        <h2>Crear respaldo</h2>
+        <p>
+          Se guardará un archivo JSON con tu perfil, cuentas y movimientos.
+          Conserva una copia fuera del navegador, en una carpeta privada.
+        </p>
+        <label
+          ><input type="checkbox" id="encrypt" checked /> Proteger con
+          contraseña</label
+        >
+        <div id="secret">
+          <label
+            >Contraseña de 12 caracteres o más<input
+              type="password"
+              autocomplete="new-password"
+              id="pass"
+              minlength="12"
+              required /></label
+          ><label
+            >Repetir contraseña<input
+              type="password"
+              autocomplete="new-password"
+              id="repeat"
+              required
+          /></label>
+          <p>
+            Sin esta contraseña no podrás restaurar la copia. Kakebo no la
+            guarda.
+          </p>
+        </div>
+        <p id="plain" hidden>
+          El archivo será legible por quien tenga acceso a él.
+        </p>
+        <p role="alert"></p>
+        <button id="download">Descargar copia</button>
+        <button id="cancel" type="button" class="ghost">Cancelar</button>
+      </form></template
+    >
+    <template id="updateNotice"
+      ><strong>Hay una nueva versión de Kakebo</strong>
+      <p>
+        Ya está descargada. Puedes actualizar ahora o cerrar todas las ventanas
+        de Kakebo y volver a abrirla.
+      </p></template
+    >
+    <template id="transactionFields">
+      <label>Operación<select id="type" required></select></label>
+      <label>Fecha<input id="date" type="date" required /></label>
+      <div id="from"></div>
+      <div id="destination"></div>
+      <div id="paymentChoices"></div>
+      <label
+        >Importe total<input
+          id="amount"
+          type="number"
+          inputmode="decimal"
+          min="0.01"
+          max="99999999999"
+          step="0.01"
+          required
+      /></label>
+      <label
+        >Descripción<input id="description" maxlength="120" required
+      /></label>
+      <div id="merchants"></div>
+      <div id="details"></div>
+    </template>
+    <template id="backupConfirmation"
+      ><h2>Comprueba tu descarga</h2>
+      <p>
+        Busca el archivo en Descargas. Confirma solo si lo encuentras. El
+        navegador no avisa a Kakebo si cancelas la descarga.
+      </p></template
+    >
+    <template id="backupReminder"
+      ><h2>Es momento de respaldar</h2>
+      <p>
+        Guarda una copia fuera del navegador para poder recuperar tus datos si
+        los borras.
+      </p></template
+    >
+    <template id="paymentFees"
+      ><details>
+        <summary>Cargos adicionales y pagos dirigidos</summary>
+        <label
+          >Cargos incluidos en el pago que no estaban en la deuda<input
+            id="fee"
+            type="number"
+            inputmode="decimal"
+            min="0"
+            max="99999999999"
+            step="0.01"
+        /></label>
+        <p>
+          Deja cero si ya se incluyeron en la deuda del corte. Los cargos
+          adicionales se suman al importe sugerido y cuentan como gasto.
+        </p>
+      </details></template
+    >
+    <template id="creditPurchase"
+      ><label
+        >Modalidad de compra<select id="mode" required>
+          <option value="normal">Compra normal</option>
+          <option value="msi">Meses sin intereses</option>
+        </select></label
+      >
+      <div id="terms">
+        <label
+          >Plazo en meses<input
+            type="number"
+            min="2"
+            max="120"
+            id="months" /></label
+        ><output id="estimate"></output>
+      </div>
+      <div id="firstBox"></div>
+      <p>
+        El total se registra una vez como gasto en la fecha de compra.
+      </p></template
+    >
+  </body>
+</html>

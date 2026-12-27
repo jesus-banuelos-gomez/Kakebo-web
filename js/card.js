@@ -1,5 +1,15 @@
 import { validDate, compute, check, money, sum, addMonths } from "./ledger.js";
-import { $, esc, button, uuid, dateText, decimal, val, cents } from "./ui.js";
+import {
+  $,
+  template,
+  esc,
+  button,
+  uuid,
+  dateText,
+  decimal,
+  val,
+  cents,
+} from "./ui.js";
 function comparison(db, a, s) {
   if (!a.id || a.date > s.cut)
     return "Tu registro comienza después del corte o la cuenta es nueva. Usa el total del PDF como referencia histórica.";
@@ -17,8 +27,7 @@ function comparison(db, a, s) {
 export function importCard(container, db, a, addPlan, sharedFile) {
   const panel = document.createElement("div");
   panel.className = "statement";
-  panel.innerHTML =
-    '<strong>Estado de cuenta BBVA</strong><p>El PDF completa el corte. Tu saldo y tus movimientos se conservan.</p><label>Elegir PDF local<input id="statementFile" type="file" accept="application/pdf,.pdf"></label><details><summary>Compartir desde Android y privacidad</summary><small>También puedes abrir el PDF y usar Compartir → Kakebo en Android compatible. Para mayor privacidad usa el selector local o comparte en modo avión después de abrir Kakebo con internet. Si el servicio local no está disponible, el navegador podría enviar el PDF compartido al alojamiento.</small></details><div role="status"></div>';
+  panel.append(template("statementPicker"));
   container.prepend(panel);
   const file = panel.querySelector("input"),
     view = panel.querySelector("[role=status]");
@@ -253,8 +262,7 @@ export function acceptShare(db, editAccount) {
   const token = location.hash.slice(5);
   history.replaceState(null, "", location.pathname);
   const modal = $("dialog");
-  modal.innerHTML =
-    '<h2>Estado compartido</h2><p role="status">Recibiendo el PDF…</p>';
+  modal.replaceChildren(template("sharedFile"));
   const status = modal.querySelector("[role=status]");
   modal.append(button("Cancelar", () => modal.close(), "ghost"));
   modal.showModal();

@@ -1,11 +1,17 @@
 const prefix = "kakebo:" + self.registration.scope + ":";
-const version = prefix + "17";
+const version = prefix + "18";
 const files = [
   "index.html",
   "add.html",
   "cuentas.html",
   "configuracion.html",
   "css/global.css",
+  "css/dashboard.css",
+  "css/cuentas.css",
+  "css/transaction.css",
+  "plantillas.html",
+  "js/tutorial.js",
+  "js/profile.js",
   "manifest.webmanifest",
   "assets/icon-192.png",
   "assets/icon-512.png",

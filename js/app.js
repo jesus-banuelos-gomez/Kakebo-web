@@ -1,7 +1,9 @@
+import { profileForm } from "./profile.js";
+import { showGuide } from "./tutorial.js";
 import { backups, restorePicker } from "./backup.js";
-import { load, save, erase, welcome, finish, rescue } from "./storage.js";
-import { compute, ageAt, greeting, validDate, today } from "./ledger.js";
-import { $, button, actions, heading, form, input, day, val } from "./ui.js";
+import { load, save, erase, welcome, rescue } from "./storage.js";
+import { compute, ageAt, greeting } from "./ledger.js";
+import { $, button, actions, loadTemplates, template } from "./ui.js";
 import { dashboard } from "./dashboard.js";
 import { accounts } from "./cuentas.js";
 import { transactions } from "./transaction.js";
@@ -181,122 +183,14 @@ window.addEventListener("storage", (e) => {
     else location.reload();
   }
 });
-function profileForm(done, back) {
-  const p = db.profile || {};
-  form(
-    p.firstName ? "Editar mi perfil" : "¿Cómo te llamas?",
-    "<p>Usaremos tu apodo o tu nombre para saludarte. Tu perfil queda en este navegador y se incluye en tus respaldos.</p>" +
-      input("firstName", "Nombre", p.firstName) +
-      input("lastName", "Apellido", p.lastName) +
-      day("birth", "Fecha de nacimiento", p.birth || "") +
-      '<small id="age" aria-live="polite"></small>' +
-      input("nickname", "Apodo (opcional)", p.nickname, "text", "", false),
-    () => {
-      const profile = {
-        firstName: val("firstName"),
-        lastName: val("lastName"),
-        birth: val("birth"),
-        nickname: val("nickname"),
-      };
-      save({ ...db, profile });
-      db.profile = profile;
-      if (page === "home") $("main h1").textContent = greeting(profile);
-      done();
-    },
-    back ? "Guardar y continuar" : "Guardar perfil",
-  );
-  const showAge = () => {
-    const birth = val("birth");
-    const age = validDate(birth) && birth <= today() ? ageAt(birth) : null;
-    $("#age").textContent =
-      age === null ? "" : "Edad · " + age + (age === 1 ? " año" : " años");
-  };
-  $("#birth").oninput = showAge;
-  showAge();
-  if (back) {
-    $("#close").textContent = "Atrás";
-    $("#close").setAttribute("aria-label", "Atrás");
-    $("#close").onclick = back;
-  }
-  $("#firstName").focus();
-}
 function tour(i = 0, replay = false) {
-  const slides = [
-    [
-      "Bienvenido a Kakebo",
-      "Tu dinero, a tu ritmo. Empieza registrando tus cuentas y anota cada compra donde la pagaste.",
-    ],
-    [
-      "Tus datos se quedan aquí",
-      "Tus registros se guardan en el navegador de este dispositivo. La app se conecta para descargar archivos y actualizaciones. El alojamiento puede registrar visitas. No hay sincronización, anuncios ni analítica integrada.",
-    ],
-    [
-      "Protege tu información",
-      "Los datos del navegador se guardan sin cifrado propio. Protege tus respaldos con contraseña. Quien use este perfil puede ver tus datos. No ingreses NIP ni números de tarjeta. Borrar datos del sitio puede eliminar tu historial. Exporta respaldos desde Ajustes.",
-    ],
-    [
-      "Empieza con lo que tienes",
-      "Registra el saldo de hoy. No vuelvas a registrar compras ya incluidas. En tarjetas, indica la deuda completa y desglosa los MSI pendientes.",
-    ],
-    [
-      "Un gasto, una sola vez",
-      "Una compra a crédito aumenta la deuda. Usa Pago de deuda al liquidarla y Transferencia para retirar efectivo de tu nómina. Las fechas son recordatorios. Confirma cada depósito o pago.",
-    ],
-  ];
-  const modal = $("dialog");
-  modal.oncancel = (event) => {
-    if (!db.profile && welcome()) event.preventDefault();
-  };
-  modal.innerHTML = `<small>GUÍA DE INICIO · ${i + 1} / 5</small><progress value="${i + 1}" max="5"></progress><h2>${slides[i][0]}</h2><p>${slides[i][1]}</p>`;
-  if (!modal.open) modal.showModal();
-  const close = () => {
-    if (!db.profile) return profileForm(close, () => tour(i, replay));
-    modal.oncancel = null;
-    finish();
-    modal.close();
-  };
-  const buttons = [
-    button(
-      i < 4
-        ? "Siguiente"
-        : replay || db.accounts.length
-          ? "Entendido"
-          : "Crear mi primera cuenta",
-      () => {
-        if (!db.profile)
-          return profileForm(
-            () => tour(i + 1, replay),
-            () => tour(i, replay),
-          );
-        if (i < 4) return tour(i + 1, replay);
-        close();
-        if (!replay && !db.accounts.length) location.href = "cuentas.html#new";
-      },
-    ),
-  ];
-  if (i) buttons.push(button("Atrás", () => tour(i - 1, replay), "ghost"));
-  buttons.push(button(db.profile ? "Cerrar" : "Saltar guía", close, "link"));
-  if (i === 0 || i === slides.length - 1) {
-    modal.insertAdjacentHTML("beforeend", "<div data-install></div>");
-    renderInstall();
-  }
-  actions(modal, buttons);
-  modal.scrollTop = 0;
-  if (i === 0) restorePicker(modal);
+  showGuide(db, renderInstall, i, replay);
 }
 function settings() {
-  heading("Ajustes", "Tu información y tus copias locales.");
-  $("main").insertAdjacentHTML(
-    "beforeend",
-    `<div class="grid"><article><h2>Mi perfil</h2><p id="profileName"></p><button id="editProfile">Editar perfil</button></article><article id="backups"></article>
-<article><h2>Instalación y actualizaciones</h2><div data-install></div><p id="status">Comprobando modo sin conexión…</p></article>
-<article><h2>Privacidad</h2><p>Los movimientos y respaldos no se envían al servidor. Al visitar o actualizar la app, el alojamiento recibe solicitudes de archivos. Usa un perfil privado para ti, evita el modo incógnito y bloquea el teléfono. Los datos del sitio podrían borrarse si falta espacio.</p><button id="guide">Repetir tutorial</button></article>
-<article><h2>Borrar datos locales</h2><p>Se quitarán el perfil, las cuentas, los movimientos, el historial anterior y las preferencias de Kakebo de este perfil. Los archivos descargados se conservan.</p><button class="danger" id="erase">Borrar mis datos</button></article></div>`,
-  );
   $("#profileName").textContent = db.profile
     ? greeting(db.profile) + " · " + ageAt(db.profile.birth) + " años"
     : "Personaliza tu saludo de inicio.";
-  $("#editProfile").onclick = () => profileForm(() => location.reload());
+  $("#editProfile").onclick = () => profileForm(db, () => location.reload());
   $("#guide").onclick = () => tour(0, true);
   renderInstall();
   $("#erase").onclick = () => {
@@ -307,6 +201,7 @@ function settings() {
   };
 }
 try {
+  await loadTemplates();
   db = load();
   const balances = compute(db);
   if (!localStorage.getItem("kakebo.v1")) save(db);
@@ -329,7 +224,7 @@ try {
     if ($("dialog").open) return;
     if (requested || welcome()) tour(0, !welcome());
     else if (page === "home" && !db.profile)
-      profileForm(() => $("dialog").close());
+      profileForm(db, () => $("dialog").close());
   }
   openGuide();
   window.addEventListener("hashchange", () => {
@@ -359,8 +254,7 @@ async function offline() {
       const banner = document.createElement("article");
       banner.id = "update-ready";
       banner.setAttribute("role", "status");
-      banner.innerHTML =
-        "<strong>Hay una nueva versión de Kakebo</strong><p>Ya está descargada. Puedes actualizar ahora o cerrar todas las ventanas de Kakebo y volver a abrirla.</p>";
+      banner.replaceChildren(template("updateNotice"));
       actions(banner, [
         button("Actualizar ahora", () => {
           if ($("dialog").open) return;

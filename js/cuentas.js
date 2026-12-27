@@ -15,7 +15,9 @@ import {
 } from "./ledger.js";
 import {
   $,
-  heading,
+  options,
+  template,
+  decimal,
   actions,
   button,
   form,
@@ -159,24 +161,7 @@ export function editAccount(db, a = { plans: [] }, sharedFile) {
     );
   form(
     a.id ? "Editar cuenta" : "Nueva cuenta",
-    select(
-      "bank",
-      "Institución",
-      [...banks.map((b) => [b, b]), ["other", "Otra institución"]],
-      banks.includes(bank) ? bank : "other",
-    ) +
-      '<div id="custom"></div><div id="typeBox"></div>' +
-      input("name", "Nombre personalizado", a.name) +
-      select(
-        "unit",
-        "Moneda",
-        currencies.map((x) => [x, x]),
-        a.currency || "MXN",
-      ) +
-      '<div id="startDate">' +
-      day("date", "Fecha del saldo inicial", a.date) +
-      "</div>" +
-      '<p id="balanceHint">Usa el saldo al iniciar tu registro. No se contará como ingreso o gasto. Evita números de tarjeta, NIP y contraseñas.</p><div id="dynamic-fields"></div><div id="plans"></div>',
+    template("accountFields"),
     () => {
       const type = val("type"),
         next = {
@@ -246,6 +231,17 @@ export function editAccount(db, a = { plans: [] }, sharedFile) {
       });
     },
   );
+  $("#bank").innerHTML = options(
+    [...banks.map((b) => [b, b]), ["other", "Otra institución"]],
+    banks.includes(bank) ? bank : "other",
+  );
+  $("#unit").innerHTML = options(
+    currencies.map((x) => [x, x]),
+    a.currency || "MXN",
+  );
+  $("#name").value = a.name || "";
+  $("#date").max = today();
+  $("#date").value = a.date || today();
   function addPlan(p = { id: uuid() }) {
     const el = document.createElement("fieldset"),
       id = p.id;
@@ -313,16 +309,8 @@ export function editAccount(db, a = { plans: [] }, sharedFile) {
   }
   function loanForm(data) {
     const holder = $("#dynamic-fields");
-    holder.innerHTML =
-      select(
-        "loanMode",
-        "¿Cómo muestra tu préstamo la institución?",
-        [
-          ["fixed", "Mensualidades fijas con costos incluidos"],
-          ["capital", "Capital pendiente y cargos por separado"],
-        ],
-        data.id && !data.loanTotal ? "capital" : "fixed",
-      ) + '<div id="loanFields"></div>';
+    holder.replaceChildren(template("loanChoice"));
+    $("#loanMode").value = data.id && !data.loanTotal ? "capital" : "fixed";
     const mode = $("#loanMode");
     mode.disabled = locked;
     function draw() {
@@ -333,45 +321,12 @@ export function editAccount(db, a = { plans: [] }, sharedFile) {
           .join("");
         return;
       }
-      box.innerHTML =
-        num("original", "Monto solicitado", data.original, true, 0.01) +
-        num(
-          "loanTotal",
-          "Total a pagar desde el inicio, con intereses",
-          data.loanTotal,
-          true,
-          0.01,
-        ) +
-        input(
-          "count",
-          "Número total de mensualidades",
-          data.count,
-          "number",
-          'min="1" max="360"',
-        ) +
-        input(
-          "paidCount",
-          "Mensualidades ya pagadas al iniciar el registro",
-          data.paidCount ?? 0,
-          "number",
-          'min="0" max="359"',
-        ) +
-        num(
-          "payment",
-          "Importe de cada mensualidad",
-          data.payment,
-          true,
-          0.01,
-        ) +
-        '<small>Si dejas el importe vacío, se calcula con el total y el plazo. No registres otra vez las cuotas que ya pagaste al iniciar.</small><div id="loanPreview" role="status"></div>' +
-        day(
-          "due",
-          "Primer vencimiento pendiente al iniciar",
-          data.due || "",
-          true,
-          false,
-        ) +
-        '<details id="calendar"><summary>Revisar fechas de las siguientes cuotas</summary><small>Fechas estimadas. Ajusta cada una según el calendario del préstamo.</small><div id="dates"></div></details>';
+      box.replaceChildren(template("fixedLoan"));
+      for (const key of ["original", "loanTotal", "payment"])
+        $("#" + key).value = decimal(data[key]);
+      $("#count").value = data.count ?? "";
+      $("#paidCount").value = data.paidCount ?? 0;
+      $("#due").value = data.due || "";
       let auto = !data.payment;
       const custom = new Map(
         (data.dates || []).slice(1).map((d, i) => [i + 1, d]),
@@ -655,14 +610,9 @@ export function editAccount(db, a = { plans: [] }, sharedFile) {
   setup();
 }
 export function accounts(db, balances) {
-  heading("Mis cuentas", "Saldos actuales · cada cuenta conserva su moneda.");
   $("#tools").append(button("+ Cuenta", () => editAccount(db)));
-  const list = document.createElement("div");
-  list.className = "grid";
-  $("main").append(list);
-  if (!db.accounts.length)
-    list.innerHTML =
-      "<article><h2>Empieza con tu cartera</h2><p>Agrega el efectivo que tienes hoy. Después registra tu nómina, vales y deudas.</p></article>";
+  const list = $("#accounts");
+  if (db.accounts.length) $("#emptyAccounts").remove();
   for (const a of db.accounts) {
     const el = document.createElement("article"),
       n = balances.get(a.id),

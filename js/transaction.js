@@ -15,11 +15,8 @@ import {
 import {
   $,
   esc,
-  heading,
   form,
   select,
-  input,
-  num,
   day,
   val,
   cents,
@@ -29,6 +26,8 @@ import {
   commit,
   discard,
   decimal,
+  options,
+  template,
   accountLabel,
   dateText,
   currencyPicker,
@@ -72,13 +71,7 @@ export function editTransaction(db, t = {}) {
   ];
   form(
     t.id ? "Editar movimiento" : "Nuevo movimiento",
-    select("type", "Operación", Object.entries(kinds), t.type || "expense") +
-      day("date", "Fecha", t.date) +
-      '<div id="from"></div><div id="destination"></div><div id="paymentChoices"></div>' +
-      num("amount", "Importe total", t.amount, true, 0.01) +
-      input("description", "Descripción", t.description) +
-      '<div id="merchants"></div>' +
-      '<div id="details"></div>',
+    template("transactionFields"),
     () => {
       const next = {
         id: t.id || uuid(),
@@ -109,6 +102,11 @@ export function editTransaction(db, t = {}) {
       });
     },
   );
+  $("#type").innerHTML = options(Object.entries(kinds), t.type || "expense");
+  $("#date").max = today();
+  $("#date").value = t.date || today();
+  $("#amount").value = decimal(t.amount);
+  $("#description").value = t.description || "";
   let suggestedAmount = false;
   $("#amount").addEventListener("input", () => {
     suggestedAmount = false;
@@ -197,17 +195,10 @@ export function editTransaction(db, t = {}) {
       return;
     }
     if (type === "payment" && b) {
-      box.innerHTML =
-        "<details " +
-        (t.fee || t.plan || b.type !== "card" ? "open" : "") +
-        "><summary>Cargos adicionales y pagos dirigidos</summary>" +
-        num(
-          "fee",
-          "Cargos incluidos en el pago que no estaban en la deuda",
-          t.fee ?? 0,
-          false,
-        ) +
-        "<p>Deja cero si ya se incluyeron en la deuda del corte. Los cargos adicionales se suman al importe sugerido y cuentan como gasto.</p>";
+      box.replaceChildren(template("paymentFees"));
+      box.querySelector("details").open = Boolean(
+        t.fee || t.plan || b.type !== "card",
+      );
       box
         .querySelector("details")
         .addEventListener(
@@ -234,6 +225,7 @@ export function editTransaction(db, t = {}) {
             false,
           ) +
           "<p>Elige un plan solo si el banco confirmó un abono directo a esa compra.</p>";
+      $("#fee").value = decimal(t.fee ?? 0);
       if (b.loanTotal) {
         const status = loanStatus(b, balances.get(b.id));
         box.querySelector("details").open = !!t.fee;
@@ -270,26 +262,9 @@ export function editTransaction(db, t = {}) {
       }
     }
     if (type === "expense" && a?.type === "card") {
-      box.innerHTML =
-        select(
-          "mode",
-          "Modalidad de compra",
-          [
-            ["normal", "Compra normal"],
-            ["msi", "Meses sin intereses"],
-          ],
-          t.months ? "msi" : "normal",
-        ) +
-        '<div id="terms">' +
-        input(
-          "months",
-          "Plazo en meses",
-          t.months,
-          "number",
-          'min="2" max="120"',
-          false,
-        ) +
-        '<output id="estimate"></output></div><div id="firstBox"></div><p>El total se registra una vez como gasto en la fecha de compra.</p>';
+      box.replaceChildren(template("creditPurchase"));
+      $("#mode").value = t.months ? "msi" : "normal";
+      $("#months").value = t.months ?? "";
       const first = () => {
         $("#firstBox").innerHTML = val("months")
           ? day(
@@ -440,30 +415,36 @@ export function historyList(container, db, rows, editable = true) {
     .sort((a, b) => order(b, a))) {
     const a = db.accounts.find((x) => x.id === t.account),
       b = db.accounts.find((x) => x.id === t.to);
-    const el = document.createElement("div"),
-      unit = a?.currency || "MXN";
-    el.className = "entry";
-    el.innerHTML = `<div class="row"><span><small>${dateText(t.date)} · ${kinds[t.type]}${t.months ? " · " + t.months + " MSI" : ""}</small><b>${esc(t.description)}</b><small>${esc(a?.name || "Histórico sin cuenta")}${b ? " → " + esc(b.name) : ""}</small></span><strong class="${t.type}">${money(t.amount, unit)}</strong></div>`;
+    const el = template("historyRow").querySelector(".entry");
+    const unit = a?.currency || "MXN";
+    el.querySelector("small").textContent =
+      dateText(t.date) +
+      " · " +
+      kinds[t.type] +
+      (t.months ? " · " + t.months + " MSI" : "");
+    el.querySelector("b").textContent = t.description;
+    el.querySelector("span small:last-child").textContent =
+      (a?.name || "Histórico sin cuenta") + (b ? " → " + b.name : "");
+    const total = el.querySelector("strong");
+    total.className = t.type;
+    total.textContent = money(t.amount, unit);
     if (t.parts)
-      el.innerHTML +=
-        "<small>Pago conjunto · " +
+      el.querySelector(".splitNote").textContent =
+        "Pago conjunto · " +
         t.parts
           .map(
             (p) =>
-              esc(
-                accountLabel(
-                  db.accounts.find((x) => x.id === p.id),
-                  db.accounts,
-                ),
+              accountLabel(
+                db.accounts.find((x) => x.id === p.id),
+                db.accounts,
               ) +
               " " +
               money(p.amount, unit),
           )
-          .join(" + ") +
-        "</small>";
+          .join(" + ");
     if (t.fee)
-      el.innerHTML +=
-        "<small>Incluye cargos de " + money(t.fee, unit) + "</small>";
+      el.querySelector(".feeNote").textContent =
+        "Incluye cargos de " + money(t.fee, unit);
     if (editable)
       actions(el, [
         button("Editar", () => editTransaction(db, t), "link"),
@@ -473,14 +454,8 @@ export function historyList(container, db, rows, editable = true) {
   }
 }
 export function transactions(db) {
-  heading("Movimientos", "Compras, depósitos y pagos registrados.");
   const c = currencyPicker();
-  const panel = document.createElement("article");
-  panel.innerHTML =
-    '<div class="head">' +
-    input("month", "Periodo", today().slice(0, 7), "month", "", "") +
-    '<div id="new"></div></div><p>Deja el periodo vacío para ver todo el historial de esta moneda.</p><div id="list"></div>';
-  $("main").append(panel);
+  $("#month").value = today().slice(0, 7);
   $("#new").append(button("+ Movimiento", () => editTransaction(db)));
   function render() {
     historyList($("#list"), db, summary(db, val("month"), c).rows);

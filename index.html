@@ -17,6 +17,14 @@
     <link rel="icon" href="assets/icon-192.png" />
     <link rel="apple-touch-icon" href="assets/icon-192.png" />
     <link rel="stylesheet" href="css/global.css" />
+    <link rel="stylesheet" href="css/dashboard.css" />
+    <link rel="stylesheet" href="css/transaction.css" />
+    <link
+      rel="preload"
+      href="plantillas.html"
+      as="fetch"
+      crossorigin="anonymous"
+    />
   </head>
   <body data-page="home">
     <header>
@@ -54,6 +62,116 @@
     </header>
     <main>
       <noscript>Activa JavaScript para usar tu registro local.</noscript>
+      <div class="head">
+        <div>
+          <h1>Tu resumen</h1>
+          <p>Saldos de hoy y actividad por mes.</p>
+        </div>
+        <div id="tools"></div>
+      </div>
+      <section id="summary">
+        <article class="hero">
+          <small id="availableLabel"></small
+          ><strong class="amount" id="available"></strong>
+          <div class="split">
+            <div>Vales<small id="vouchers"></small></div>
+            <div>Deuda total<small id="debts"></small></div>
+          </div>
+          <div class="actions">
+            <a class="cta" href="add.html#new">+ Movimiento</a
+            ><a href="cuentas.html">Mis cuentas →</a>
+          </div>
+        </article>
+        <div class="grid" id="overview">
+          <article>
+            <div class="head">
+              <h2>Balance mensual</h2>
+              <label>Periodo<input id="month" type="month" required /></label>
+            </div>
+            <div class="chart-key">
+              <span>Ingresos</span><span>Gastos</span>
+            </div>
+            <div id="trend" aria-label="Comparación de seis meses"></div>
+            <div id="totals" aria-live="polite">
+              <div class="monthly-numbers">
+                <div>Ingresos<b id="monthIncome"></b></div>
+                <div>Gastos<b id="monthExpense"></b></div>
+              </div>
+              <div class="net-box">
+                <div class="row">
+                  <strong>Balance del mes</strong
+                  ><strong id="monthNet"></strong>
+                </div>
+                <small></small>
+              </div>
+              <details id="spending" hidden>
+                <summary>Gastos por descripción</summary>
+                <div id="topExpenses"></div>
+                <p id="otherExpenses"></p>
+              </details>
+              <small
+                >Solo movimientos registrados. Las compras a meses cuentan al
+                comprar. Los traspasos y el pago de capital no son
+                gastos.</small
+              >
+              <p id="legacyNote" hidden>
+                Incluye registros anteriores sin cuenta. Estos no cambian tus
+                saldos.
+              </p>
+            </div>
+          </article>
+          <article>
+            <div class="head">
+              <h2>Mis cuentas hoy</h2>
+              <a href="cuentas.html#new">+ Cuenta</a>
+            </div>
+            <div id="holdings"></div>
+            <p id="holdingNote">
+              Las barras muestran la parte de cada cuenta dentro de su grupo.
+            </p>
+          </article>
+        </div>
+        <div class="grid" id="planning">
+          <article class="habit">
+            <small>ÚLTIMOS 7 DÍAS · TODAS TUS CUENTAS</small>
+            <h2></h2>
+            <div class="week"></div>
+            <p></p>
+          </article>
+          <article>
+            <h2>Agenda</h2>
+            <p id="emptyAgenda" hidden>
+              Configura tus fechas de pago o depósito en Cuentas.
+            </p>
+            <div id="agenda"></div>
+            <p id="agendaNote" hidden>
+              Recordatorios sin cargos automáticos. Actualiza vencimientos en
+              Cuentas. Las cuotas MSI pueden estar incluidas en el pago de tu
+              tarjeta.
+            </p>
+          </article>
+        </div>
+      </section>
+      <template id="balanceBar"
+        ><div class="balance-bar">
+          <div class="row"><span></span><b></b></div>
+          <meter aria-hidden="true" min="0" value="0"></meter></div
+      ></template>
+      <template id="groupTotal"
+        ><div class="row group-total"><strong></strong><strong></strong></div
+      ></template>
+      <template id="monthBar"
+        ><svg aria-hidden="true" viewBox="0 0 36 96">
+          <path d="M1 93H35" />
+          <rect data-kind="income" x="4" width="12" rx="3" />
+          <rect data-kind="expense" x="20" width="12" rx="3" /></svg
+      ></template>
+      <template id="eventRow"
+        ><div class="entry">
+          <div class="row">
+            <span><small></small></span><b></b>
+          </div></div
+      ></template>
     </main>
     <footer>
       Datos locales · Guarda un respaldo en

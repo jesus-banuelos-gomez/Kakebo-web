@@ -16,12 +16,10 @@ import {
 import {
   $,
   accountLabel,
-  esc,
-  heading,
+  template,
   button,
   dateText,
   currencyPicker,
-  input,
   val,
 } from "./ui.js";
 import { editTransaction } from "./transaction.js";
@@ -43,12 +41,16 @@ function nextDeposit(a) {
 }
 function bars(items, fmt, maximum) {
   const max = maximum || Math.max(1, ...items.map((x) => x.amount));
-  return items
-    .map(
-      ({ label, amount, tone }) =>
-        `<div class="balance-bar ${tone}"><div class="row"><span>${esc(label)}</span><b>${fmt(amount)}</b></div><meter aria-hidden="true" min="0" max="${max}" value="${amount}"></meter></div>`,
-    )
-    .join("");
+  return items.map(({ label, amount, tone }) => {
+    const row = template("balanceBar");
+    row.querySelector(".balance-bar").classList.add(tone);
+    row.querySelector("span").textContent = label;
+    row.querySelector("b").textContent = fmt(amount);
+    const meter = row.querySelector("meter");
+    meter.max = max;
+    meter.value = amount;
+    return row;
+  });
 }
 function monthChart(db, c, fmt, end, selectPeriod) {
   const el = $("#trend");
@@ -69,14 +71,13 @@ function monthChart(db, c, fmt, end, selectPeriod) {
     b.dataset.period = m.key;
     b.title = text;
     b.setAttribute("aria-label", text);
-    const rect = (x, value, color) => {
-      const h = (88 * value) / max;
-      return `<rect x="${x}" y="${92 - h}" width="12" height="${h}" rx="3" fill="${color}"/>`;
-    };
-    b.insertAdjacentHTML(
-      "afterbegin",
-      `<svg aria-hidden="true" viewBox="0 0 36 96"><path d="M1 93H35" stroke="#dfe6dd"/>${rect(4, m.income, "#227961")}${rect(20, m.expense, "#cd6044")}</svg>`,
-    );
+    const chart = template("monthBar");
+    for (const rect of chart.querySelectorAll("rect")) {
+      const height = (88 * m[rect.dataset.kind]) / max;
+      rect.setAttribute("y", 92 - height);
+      rect.setAttribute("height", height);
+    }
+    b.prepend(chart);
     el.append(b);
   }
 }
@@ -93,33 +94,37 @@ function spending(rows, fmt) {
     totals.set(key, group);
   }
   const items = [...totals.values()].sort((a, b) => b.amount - a.amount);
-  return items.length
-    ? "<details><summary>Gastos por descripción</summary>" +
-        bars(
-          items.slice(0, 5),
-          fmt,
-          sum(items, (x) => x.amount),
-        ) +
-        (items.length > 5
-          ? "<p>Resto · " + fmt(sum(items.slice(5), (x) => x.amount)) + "</p>"
-          : "") +
-        "</details>"
-    : "";
+  const box = $("#spending");
+  box.hidden = !items.length;
+  box.open = false;
+  $("#topExpenses").replaceChildren(
+    ...bars(
+      items.slice(0, 5),
+      fmt,
+      sum(items, (x) => x.amount),
+    ),
+  );
+  $("#otherExpenses").hidden = items.length <= 5;
+  $("#otherExpenses").textContent =
+    "Resto · " + fmt(sum(items.slice(5), (x) => x.amount));
 }
 export function dashboard(db, balances) {
-  heading(esc(greeting(db.profile)), "Saldos de hoy y actividad por mes.");
+  $("main h1").textContent = greeting(db.profile);
   const c = currencyPicker(),
     fmt = (n) => money(n, c);
   const accounts = db.accounts.filter((a) => a.currency === c),
     total = (filter) => sum(accounts.filter(filter), (a) => balances.get(a.id));
-  const block = document.createElement("section");
-  block.innerHTML = `<article class="hero"><small>Disponible · ${c}</small><strong class="amount">${fmt(total(liquid))}</strong><div class="split"><div>Vales<small>${fmt(total((a) => a.type === "voucher"))}</small></div><div>Deuda total<small>${fmt(total(debt))}</small></div></div><div class="actions"><a class="cta" href="${accounts.length ? "add.html#new" : "cuentas.html#new"}">+ ${accounts.length ? "Movimiento" : "Primera cuenta en " + c}</a><a href="cuentas.html">Mis cuentas →</a></div></article>
-<div class="grid" id="overview"><article><div class="head"><h2>Balance mensual</h2>${input("month", "Periodo", today().slice(0, 7), "month")}</div><div class="chart-key"><span>Ingresos</span><span>Gastos</span></div><div id="trend" aria-label="Comparación de seis meses"></div><div id="totals" aria-live="polite"></div></article>
-<article><div class="head"><h2>Mis cuentas hoy</h2><a href="cuentas.html#new">+ Cuenta</a></div><div id="holdings"></div></article></div>
-<div class="grid" id="planning"><article><h2>Agenda</h2><div id="agenda"></div></article></div>`;
-  $("main").append(block);
-  habit(db, block);
-  $("#planning").prepend(block.querySelector(".habit"));
+  $("#availableLabel").textContent = "Disponible · " + c;
+  $("#available").textContent = fmt(total(liquid));
+  $("#vouchers").textContent = fmt(total((a) => a.type === "voucher"));
+  $("#debts").textContent = fmt(total(debt));
+  if (!accounts.length) {
+    const shortcut = $(".hero .cta");
+    shortcut.href = "cuentas.html#new";
+    shortcut.textContent = "+ Primera cuenta en " + c;
+  }
+  $("#month").value = today().slice(0, 7);
+  habit(db);
   for (const [name, filter, tone] of [
     ["Disponible", liquid, "in"],
     ["Vales", (a) => a.type === "voucher", "voucher"],
@@ -133,23 +138,15 @@ export function dashboard(db, balances) {
         tone,
       }))
       .sort((a, b) => b.amount - a.amount);
-    if (items.length)
-      $("#holdings").insertAdjacentHTML(
-        "beforeend",
-        '<div class="row group-total"><strong>' +
-          name +
-          "</strong><strong>" +
-          fmt(total(filter)) +
-          "</strong></div>" +
-          bars(items, fmt, total(filter)),
-      );
+    if (!items.length) continue;
+    const group = template("groupTotal");
+    group.querySelector("strong").textContent = name;
+    group.querySelector("strong:last-child").textContent = fmt(total(filter));
+    $("#holdings").append(group, ...bars(items, fmt, total(filter)));
   }
-  $("#holdings").insertAdjacentHTML(
-    "beforeend",
-    accounts.length
-      ? "<p>Las barras muestran la parte de cada cuenta dentro de su grupo.</p>"
-      : "<p>Agrega tus cuentas para comparar saldos y deudas en " + c + ".</p>",
-  );
+  if (!accounts.length)
+    $("#holdingNote").textContent =
+      "Agrega tus cuentas para comparar saldos y deudas en " + c + ".";
   function render() {
     for (const btn of $("#trend").children)
       btn.setAttribute(
@@ -173,13 +170,13 @@ export function dashboard(db, balances) {
                 maximumFractionDigits: 1,
               }).format(net / income) + " de tus ingresos quedó sin gastar."
             : "";
-    $("#totals").innerHTML =
-      `<div class="monthly-numbers"><div>Ingresos<b>${fmt(income)}</b></div><div>Gastos<b>${fmt(expense)}</b></div></div><div class="net-box ${net < 0 ? "negative" : ""}"><div class="row"><strong>Balance del mes</strong><strong>${fmt(net)}</strong></div><small>${note}</small></div>` +
-      spending(rows, fmt) +
-      "<small>Solo movimientos registrados. Las compras a meses cuentan al comprar. Los traspasos y el pago de capital no son gastos.</small>" +
-      (rows.some((t) => t.legacy)
-        ? "<p>Incluye registros anteriores sin cuenta. Estos no cambian tus saldos.</p>"
-        : "");
+    $("#monthIncome").textContent = fmt(income);
+    $("#monthExpense").textContent = fmt(expense);
+    $("#monthNet").textContent = fmt(net);
+    $(".net-box").classList.toggle("negative", net < 0);
+    $(".net-box small").textContent = note;
+    $("#legacyNote").hidden = !rows.some((t) => t.legacy);
+    spending(rows, fmt);
   }
   function refresh() {
     const picker = $("#month");
@@ -242,21 +239,14 @@ export function dashboard(db, balances) {
         account: a,
       });
   }
-  if (!events.length)
-    $("#agenda").innerHTML =
-      "<p>Configura tus fechas de pago o depósito en Cuentas.</p>";
+  $("#emptyAgenda").hidden = Boolean(events.length);
+  $("#agendaNote").hidden = !events.length;
   for (const e of events.sort(order)) {
-    const row = document.createElement("div");
-    row.className = "entry";
-    row.innerHTML =
-      '<div class="row"><span><small>' +
-      dateText(e.date) +
-      (e.date < today() ? " · Revisar" : "") +
-      "</small>" +
-      esc(e.label) +
-      "</span><b>" +
-      (e.amount != null ? fmt(e.amount) : "") +
-      "</b></div>";
+    const row = template("eventRow").querySelector(".entry");
+    row.querySelector("small").textContent =
+      dateText(e.date) + (e.date < today() ? " · Revisar" : "");
+    row.querySelector("span").append(e.label);
+    row.querySelector("b").textContent = e.amount != null ? fmt(e.amount) : "";
     if (
       e.account &&
       e.date === today() &&
@@ -282,9 +272,4 @@ export function dashboard(db, balances) {
       );
     $("#agenda").append(row);
   }
-  if (events.length)
-    $("#agenda").insertAdjacentHTML(
-      "beforeend",
-      "<p>Recordatorios sin cargos automáticos. Actualiza vencimientos en Cuentas. Las cuotas MSI pueden estar incluidas en el pago de tu tarjeta.</p>",
-    );
 }

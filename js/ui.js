@@ -5,7 +5,9 @@ export const esc = (x) =>
   String(x ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 export function accountLabel(account, accounts) {
   const normalize = (text) => text.trim().toLowerCase();
-  let matches = accounts.filter((a) => normalize(a.name) === normalize(account.name));
+  let matches = accounts.filter(
+    (a) => normalize(a.name) === normalize(account.name),
+  );
   const parts = [account.name];
   for (const key of ["type", "bank", "currency"]) {
     if (matches.length === 1) break;
@@ -68,7 +70,11 @@ export function actions(container, buttons) {
 }
 export function form(title, body, onSave, submit = "Guardar") {
   const modal = $("dialog");
-  modal.innerHTML = `<form autocomplete="off"><div class="head"><h2>${esc(title)}</h2><button type="button" class="ghost" id="close" aria-label="Cerrar">✕</button></div>${body}<p role="alert"></p><button class="wide">${submit}</button></form>`;
+  modal.replaceChildren(template("formShell"));
+  modal.querySelector("h2").textContent = title;
+  modal.querySelector(".wide").textContent = submit;
+  const alert = modal.querySelector('[role="alert"]');
+  alert.before(body);
   $("#close").onclick = () => modal.close();
   modal.querySelector("form").onsubmit = (e) => {
     e.preventDefault();
@@ -93,10 +99,6 @@ export function discard(db, group, id) {
     alert("No se pudo eliminar. " + e.message);
   }
 }
-export const heading = (label, subtitle) => {
-  $("main").innerHTML =
-    `<div class="head"><div><h1>${label}</h1><p>${subtitle}</p></div><div id="tools"></div></div>`;
-};
 export function currencyPicker() {
   const code = localStorage.getItem("kakebo.currency");
   const c = currencies.includes(code) ? code : "MXN";
@@ -111,4 +113,20 @@ export function currencyPicker() {
     location.reload();
   };
   return c;
+}
+
+let templates;
+export async function loadTemplates() {
+  const response = await fetch(new URL("../plantillas.html", import.meta.url));
+  if (!response.ok) throw Error("No se pudieron cargar las plantillas.");
+  templates = new DOMParser().parseFromString(
+    await response.text(),
+    "text/html",
+  );
+}
+export function template(id) {
+  return document.importNode(
+    (document.getElementById(id) || templates.getElementById(id)).content,
+    true,
+  );
 }
