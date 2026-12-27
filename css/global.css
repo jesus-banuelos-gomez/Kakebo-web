@@ -415,3 +415,19 @@ button:disabled {
 #update-ready {
   margin-bottom: 22px;
 }
+[data-install] ol {
+  margin: 0;
+  padding-left: 1.4rem;
+  font-size: 0.93rem;
+}
+[data-install] li + li {
+  margin-top: 8px;
+}
+[data-install] li::marker {
+  font-weight: bold;
+  color: var(--green);
+}
+#mobile-install {
+  width: 100%;
+  margin: 12px 0;
+}

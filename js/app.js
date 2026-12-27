@@ -14,45 +14,90 @@ const standalone = matchMedia("(display-mode: standalone)");
 const ios =
   /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-const android = /Android/.test(navigator.userAgent);
+const android =
+  /Android/i.test(navigator.userAgent) ||
+  navigator.userAgentData?.platform === "Android";
+const mobile =
+  ios ||
+  android ||
+  navigator.userAgentData?.mobile === true ||
+  matchMedia("(pointer: coarse) and (max-width: 900px)").matches;
+const device = ios
+  ? /iPhone/.test(navigator.userAgent)
+    ? "iPhone"
+    : "iPad"
+  : android
+    ? "Android"
+    : mobile
+      ? "tu teléfono"
+      : "tu equipo";
 function renderInstall() {
+  const installed = standalone.matches || navigator.standalone || justInstalled;
+  const shortcut = $("#mobile-install");
+  if (shortcut) shortcut.hidden = Boolean(installed);
   for (const slot of document.querySelectorAll("[data-install]")) {
     const expanded = slot.querySelector("details")?.open;
     slot.replaceChildren();
-    if (standalone.matches || navigator.standalone || justInstalled) {
+    if (installed) {
       slot.textContent = justInstalled
         ? "Kakebo instalada. Ábrela desde el icono de tu dispositivo."
         : "Estás usando Kakebo como aplicación.";
       continue;
     }
-    const intro = document.createElement("strong");
-    intro.textContent = "Kakebo en tu pantalla de inicio";
+    const title = document.createElement("strong");
+    title.textContent = "Kakebo para " + device;
     const note = document.createElement("p");
     note.textContent =
-      "Abre la app desde su icono y úsala sin conexión. También puedes continuar en el navegador.";
-    slot.append(intro, note);
-    if (promptInstall || installing) {
+      "Ábrela desde tu pantalla de inicio, incluso sin conexión.";
+    const help = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "Pasos para " + device;
+    const steps = document.createElement("ol");
+    const instructions = ios
+      ? [
+          "Abre esta página en Safari.",
+          "Toca Compartir y luego Agregar a inicio.",
+          "Si aparece Abrir como app web, actívalo. Toca Agregar.",
+        ]
+      : android
+        ? [
+            "Abre el enlace en Chrome. Si estás en otra aplicación, usa Abrir en Chrome.",
+            "Toca ⋮ y elige Instalar aplicación o Agregar a pantalla principal.",
+            "Pulsa Instalar o Agregar y abre Kakebo desde su icono.",
+          ]
+        : mobile
+          ? [
+              "Abre este enlace en el navegador de tu dispositivo.",
+              "Busca Instalar o Agregar a inicio en el menú o en Compartir.",
+              "Confirma y abre la app desde su icono.",
+            ]
+          : [
+              "Abre este enlace en Chrome o Edge.",
+              "Elige Instalar Kakebo en la barra de direcciones o en el menú.",
+              "Confirma la instalación.",
+            ];
+    for (const text of instructions) {
+      const li = document.createElement("li");
+      li.textContent = text;
+      steps.append(li);
+    }
+    help.append(summary, steps);
+    help.open = Boolean(expanded);
+    slot.append(title, note);
+    if (mobile || promptInstall || installing) {
       const action = button(
         installing ? "Confirma en tu dispositivo…" : "Instalar Kakebo",
-        installApp,
+        () => {
+          if (promptInstall) return installApp();
+          help.open = true;
+          summary.focus({ preventScroll: true });
+          help.scrollIntoView({ block: "nearest" });
+        },
         "wide",
       );
       action.disabled = installing;
       slot.append(action);
     }
-    const help = document.createElement("details");
-    const summary = document.createElement("summary");
-    summary.textContent = promptInstall
-      ? "Ver instrucciones"
-      : "Cómo instalar Kakebo";
-    const instructions = document.createElement("p");
-    instructions.textContent = ios
-      ? "Abre este enlace en Safari. Toca Compartir, Agregar a inicio y Agregar. Si aparece «Abrir como app web», actívalo. Después abre el icono antes de registrar tus datos."
-      : android
-        ? "Si llegaste desde WhatsApp, abre el enlace en Chrome. Toca ⋮ y elige Instalar aplicación o Agregar a pantalla principal. Confirma y abre Kakebo desde su icono."
-        : "Abre el enlace en Chrome o Edge y busca el icono de instalación en la barra de direcciones o la opción de instalar en el menú. Si ya la instalaste, usa su icono.";
-    help.open = Boolean(expanded) || ios;
-    help.append(summary, instructions);
     slot.append(help);
   }
 }
@@ -176,7 +221,26 @@ try {
   if (!localStorage.getItem("kakebo.v1")) save(db);
   ({ home: dashboard, accounts, transactions, settings })[page](db, balances);
   backups(db);
-  if (welcome() && !$("dialog").open) tour();
+  if (page === "home" && mobile) {
+    const shortcut = button(
+      "Instalar en mi dispositivo",
+      () => tour(0, !welcome()),
+      "ghost",
+    );
+    shortcut.id = "mobile-install";
+    $("main").append(shortcut);
+    renderInstall();
+  }
+  function openGuide() {
+    const requested = location.hash === "#instalar";
+    if (requested)
+      history.replaceState(null, "", location.pathname + location.search);
+    if ((requested || welcome()) && !$("dialog").open) tour(0, !welcome());
+  }
+  openGuide();
+  window.addEventListener("hashchange", () => {
+    if (location.hash === "#instalar") openGuide();
+  });
 } catch (err) {
   $("main").innerHTML =
     "<article><h2>No se pudo abrir tu registro</h2><p>Comprueba que el navegador permite almacenamiento local. No borres los datos. Guarda una copia de recuperación antes de continuar.</p></article>";
