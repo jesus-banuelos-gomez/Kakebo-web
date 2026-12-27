@@ -1,3 +1,4 @@
+import { reviewedDays } from "./sense.js";
 import { today } from "./ledger.js";
 import { actions, button, commit, dateText } from "./ui.js";
 import { editTransaction } from "./transaction.js";
@@ -8,7 +9,7 @@ export function habit(db) {
   const logs = new Set(
     db.transactions.filter((t) => !t.legacy).map((t) => t.date),
   );
-  const reviewed = new Set([...logs, ...(db.noSpend || [])]);
+  const reviewed = reviewedDays(db);
   const spent = db.transactions.some(
     (t) => t.date === now && (t.type === "expense" || t.fee),
   );

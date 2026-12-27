@@ -36,6 +36,8 @@ export function erase() {
     "kakebo.tour",
     "kakebo.currency",
     "kakebo.backup",
+    "kakebo.sense",
+    "kakebo.played",
   ])
     localStorage.removeItem(k);
 }

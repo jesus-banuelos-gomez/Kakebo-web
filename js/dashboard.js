@@ -1,3 +1,5 @@
+import { notifications } from "./notifications.js";
+import { depositRecorded } from "./sense.js";
 import { habit } from "./habit.js";
 import {
   greeting,
@@ -190,6 +192,7 @@ export function dashboard(db, balances) {
   $("#month").onchange = refresh;
   refresh();
   const events = loanGroups(accounts, balances).map((g) => ({
+    source: g.parts.map((p) => p.id).sort(),
     date: g.date,
     amount: g.amount,
     label:
@@ -209,6 +212,8 @@ export function dashboard(db, balances) {
       if (a.due && cycle?.remaining !== 0)
         events.push({
           date: a.due,
+          source: a.id,
+          card: a.type === "card",
           label:
             a.name +
             " · " +
@@ -226,6 +231,7 @@ export function dashboard(db, balances) {
         if (p.remaining)
           events.push({
             date: p.next,
+            source: p.id,
             label: p.description + " · cuota MSI",
             amount: p.due,
           });
@@ -250,12 +256,7 @@ export function dashboard(db, balances) {
     if (
       e.account &&
       e.date === today() &&
-      !db.transactions.some(
-        (t) =>
-          t.type === "income" &&
-          t.date === e.date &&
-          t.account === e.account.id,
-      )
+      !depositRecorded(db, e)
     )
       row.append(
         button(
@@ -272,4 +273,5 @@ export function dashboard(db, balances) {
       );
     $("#agenda").append(row);
   }
+  notifications(db, events, c);
 }

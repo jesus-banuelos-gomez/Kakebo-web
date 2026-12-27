@@ -18,6 +18,7 @@
     <link rel="apple-touch-icon" href="assets/icon-192.png" />
     <link rel="stylesheet" href="css/global.css" />
     <link rel="stylesheet" href="css/dashboard.css" />
+    <link rel="stylesheet" href="css/notifications.css" />
     <link rel="stylesheet" href="css/transaction.css" />
     <link
       rel="preload"
@@ -69,6 +70,33 @@
         </div>
         <div id="tools"></div>
       </div>
+      <details id="sense" hidden>
+        <summary>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M5 10a7 7 0 0 1 14 0v4l2 4H3l2-4zM10 21h4"/>
+          </svg>
+          Avisos <span id="sense-count" aria-live="polite"></span>
+        </summary>
+        <div id="sense-list"></div>
+        <details>
+          <summary>Personalizar avisos</summary>
+          <p>Elige qué ver en Inicio. Los pagos y depósitos corresponden a la moneda seleccionada.</p>
+          <div id="sense-options"></div>
+          <fieldset id="sense-audio">
+            <legend>Sonido y vibración</legend>
+            <label><input type="checkbox" name="sound"> Sonido</label>
+            <label><input type="checkbox" name="vibrate"> Vibración</label>
+            <label>Volumen <input type="range" name="volume" min="0" max="100"></label>
+            <label><input type="checkbox" name="quiet"> Silenciar ambos</label>
+            <label>Desde <input type="time" name="start" required></label>
+            <label>Hasta <input type="time" name="end" required></label>
+            <button type="button" id="sense-test">Probar aviso</button>
+          </fieldset>
+          <p>La prueba manual ignora el horario de silencio. Si las horas coinciden, el silencio dura todo el día.</p>
+          <p id="sense-status" role="status"></p>
+        </details>
+        <p id="sense-error" role="alert" hidden>No se pudieron guardar tus preferencias.</p>
+      </details>
       <section id="summary">
         <article class="hero">
           <small id="availableLabel"></small

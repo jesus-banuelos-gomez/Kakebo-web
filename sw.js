@@ -1,6 +1,11 @@
 const prefix = "kakebo:" + self.registration.scope + ":";
-const version = prefix + "18";
+const version = prefix + "20";
 const files = [
+  "assets/aviso.wav",
+  "js/alerts.js",
+  "css/notifications.css",
+  "js/notifications.js",
+  "js/sense.js",
   "index.html",
   "add.html",
   "cuentas.html",
