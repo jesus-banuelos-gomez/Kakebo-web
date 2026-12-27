@@ -1,3 +1,4 @@
+import { importCard, projection } from "./card.js";
 import { types, currencies, today, debt, money, plans, sum } from "./ledger.js";
 import {
   $,
@@ -66,8 +67,10 @@ const accountFields = {
   voucher: [balance, expected],
   saving: [balance, ["rate", "Tasa anual (%) · opcional"]],
   card: [
-    credit,
+    ["initial", "Deuda al inicio del seguimiento (incluye MSI)"],
     limit,
+    ["statement", "Deuda total al último corte (opcional)"],
+    ["combined", "Pago mínimo con mensualidades (opcional)"],
     ["cut", "Fecha de corte", "date"],
     due,
     ["minimum", "Pago mínimo"],
@@ -118,7 +121,7 @@ function createField([id, label, type], a) {
     id,
     label,
     a[id],
-    id !== "expected",
+    !["expected", "statement", "combined"].includes(id),
     id === "limit" || id === "original" ? 0.01 : 0,
   );
 }
@@ -172,6 +175,15 @@ export function editAccount(db, a = { plans: [] }) {
           amount: cents("amount" + id),
           months: Number(val("months" + id)),
           first: val("first" + id),
+          ...(val("original" + id) ? { original: cents("original" + id) } : {}),
+          ...(val("quota" + id) ? { quota: cents("quota" + id) } : {}),
+          ...(val("term" + id) || val("billed" + id)
+            ? {
+                term: Number(val("term" + id)),
+                billed: Number(val("billed" + id)),
+              }
+            : {}),
+          ...(val("bought" + id) ? { bought: val("bought" + id) } : {}),
         });
       }
       commit({
@@ -189,6 +201,37 @@ export function editAccount(db, a = { plans: [] }) {
     el.innerHTML =
       "<legend>Compra anterior a MSI</legend>" +
       input("item" + id, "Descripción", p.description) +
+      day("bought" + id, "Fecha de compra (opcional)", p.bought || "", false) +
+      num(
+        "original" + id,
+        "Monto original (opcional)",
+        p.original,
+        false,
+        0.01,
+      ) +
+      input(
+        "term" + id,
+        "Plazo original en meses (opcional)",
+        p.term,
+        "number",
+        'min="1" max="120"',
+        false,
+      ) +
+      input(
+        "billed" + id,
+        "Número de cuota ya facturada (opcional)",
+        p.billed,
+        "number",
+        'min="0" max="120"',
+        false,
+      ) +
+      num(
+        "quota" + id,
+        "Mensualidad de referencia (opcional)",
+        p.quota,
+        false,
+        0.01,
+      ) +
       num("amount" + id, "Saldo pendiente al inicio", p.amount, true, 0.01) +
       input(
         "months" + id,
@@ -197,7 +240,22 @@ export function editAccount(db, a = { plans: [] }) {
         "number",
         'min="1" max="120"',
       ) +
-      day("first" + id, "Primera cuota pendiente", p.first || "", true, false);
+      day(
+        "first" + id,
+        "Próxima cuota del saldo pendiente",
+        p.first || "",
+        true,
+        false,
+      ) +
+      "<small>Facturada no significa pagada. El saldo pendiente del plan excluye la cuota del corte. Revisa la fecha y los meses restantes al inicio.</small>";
+    const suggest = () => {
+      const term = el.querySelector("[id^=term]").value,
+        billed = el.querySelector("[id^=billed]").value;
+      if (term && billed && Number(term) > Number(billed))
+        el.querySelector("[id^=months]").value = term - billed;
+    };
+    for (const node of el.querySelectorAll("[id^=term],[id^=billed]"))
+      node.oninput = suggest;
     el.append(button("Quitar plan", () => el.remove(), "ghost"));
     $("#plans").append(el);
   }
@@ -215,6 +273,8 @@ export function editAccount(db, a = { plans: [] }) {
         button("+ Compra anterior a MSI", () => addPlan(), "ghost"),
       );
       if (type === a.type) a.plans.forEach(addPlan);
+      if (val("bank") === "BBVA")
+        importCard($("#dynamic-fields"), db, a, addPlan);
     }
     if (type === "voucher")
       $("#plans").innerHTML =
@@ -280,7 +340,21 @@ export function accounts(db, balances) {
     if (a.type === "card")
       el.innerHTML +=
         "<p>Corte " + dateText(a.cut) + " · Mínimo " + fmt(a.minimum) + "</p>";
-    if (a.due && n)
+    if (a.type === "card") {
+      el.innerHTML +=
+        "<p>Deuda al corte · " +
+        (a.statement != null ? fmt(a.statement) : "Sin registrar") +
+        "</p>" +
+        (a.combined != null
+          ? "<small>Mínimo con mensualidades · " + fmt(a.combined) + "</small>"
+          : "") +
+        "<p>Pago para no generar intereses al corte · " +
+        fmt(a.full) +
+        " · Vence " +
+        dateText(a.due) +
+        "</p><small>Importes del estado, sin descontar abonos posteriores.</small>";
+    }
+    if (a.due && n && a.type !== "card")
       el.innerHTML +=
         "<p>Vence el " +
         dateText(a.due) +
@@ -297,9 +371,10 @@ export function accounts(db, balances) {
         '<div class="row"><span>' +
         esc(p.description) +
         " · MSI<small>" +
-        Math.max(0, p.months - Math.floor((p.paid * p.months) / p.amount)) +
+        (p.term ? "Facturada " + p.billed + " de " + p.term + " · " : "") +
+        p.schedule.length +
         " de " +
-        p.months +
+        (p.term || p.months) +
         " cuotas restantes</small><small>" +
         (p.remaining
           ? "Siguiente " + dateText(p.next) + " · " + fmt(p.due)
@@ -307,6 +382,7 @@ export function accounts(db, balances) {
         "</small></span><b>" +
         fmt(p.remaining) +
         "</b></div>";
+    if (a.type === "card") el.innerHTML += projection(ps, fmt);
     actions(el, [
       button("Editar", () => editAccount(db, a), "ghost"),
       button("Eliminar", () => discard(db, "accounts", a.id), "link"),

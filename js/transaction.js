@@ -65,6 +65,9 @@ export function editTransaction(db, t = {}) {
       }
       commit({
         ...db,
+        ...(db.noSpend && (next.type === "expense" || next.fee)
+          ? { noSpend: db.noSpend.filter((d) => d !== next.date) }
+          : {}),
         transactions: t.id
           ? db.transactions.map((x) => (x.id === t.id ? next : x))
           : [...db.transactions, next],
@@ -108,15 +111,25 @@ export function editTransaction(db, t = {}) {
     }
     if (type === "expense" && a?.type === "card") {
       box.innerHTML =
+        select(
+          "mode",
+          "Modalidad de compra",
+          [
+            ["normal", "Compra normal"],
+            ["msi", "Meses sin intereses"],
+          ],
+          t.months ? "msi" : "normal",
+        ) +
+        '<div id="terms">' +
         input(
           "months",
-          "Meses sin intereses (opcional)",
+          "Plazo en meses",
           t.months,
           "number",
           'min="2" max="120"',
           false,
         ) +
-        '<div id="firstBox"></div><p>El total se registra una vez como gasto en la fecha de compra.</p>';
+        '<output id="estimate"></output></div><div id="firstBox"></div><p>El total se registra una vez como gasto en la fecha de compra.</p>';
       const first = () => {
         $("#firstBox").innerHTML = val("months")
           ? day(
@@ -129,7 +142,29 @@ export function editTransaction(db, t = {}) {
           : "";
       };
 
+      const estimate = () => {
+        if ($("#estimate"))
+          $("#estimate").textContent =
+            Number(val("months")) >= 2
+              ? "Cuota estimada · " +
+                money(
+                  Math.ceil(cents("amount") / Number(val("months"))),
+                  a.currency,
+                )
+              : "";
+      };
+      $("#mode").onchange = () => {
+        const active = val("mode") === "msi";
+        $("#terms").hidden = !active;
+        $("#months").required = active;
+        if (!active) $("#months").value = "";
+        first();
+        estimate();
+      };
+      $("#amount").oninput = estimate;
+      $("#mode").onchange();
       $("#months").oninput = () => {
+        estimate();
         if (Boolean(val("months")) !== Boolean($("#first"))) first();
       };
       first();

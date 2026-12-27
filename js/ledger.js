@@ -73,19 +73,30 @@ export function plans(db, a) {
       db.transactions.filter((t) => t.plan === p.id),
       (t) => t.amount - t.fee,
     );
-    const remaining = p.amount - paid,
-      installment = Math.ceil(p.amount / p.months),
-      completed = Math.floor((paid * p.months) / p.amount);
+    const remaining = p.amount - paid;
+    // El importe del banco es la referencia. Ajustar la última cuota al saldo real.
+    const installment = p.quota || Math.ceil(p.amount / p.months);
+    let covered = 0;
+    const schedule = [];
+    for (let i = 1; i <= p.months; i++) {
+      const target =
+        i === p.months
+          ? p.amount
+          : p.quota
+            ? Math.min(i * installment, p.amount)
+            : Math.ceil((i * p.amount) / p.months);
+      const due = target - Math.max(covered, paid);
+      if (due > 0) schedule.push({ date: addMonths(p.first, i - 1), due });
+      covered = target;
+    }
     return {
       ...p,
       remaining,
       paid,
       installment,
-      next: addMonths(p.first, Math.min(completed, p.months - 1)),
-      due: Math.min(
-        remaining,
-        Math.ceil(((completed + 1) * p.amount) / p.months) - paid,
-      ),
+      schedule,
+      next: schedule[0]?.date,
+      due: schedule[0]?.due || 0,
     };
   });
 }
@@ -95,6 +106,12 @@ export function compute(db) {
       Array.isArray(db.accounts) &&
       Array.isArray(db.transactions),
     "Respaldo incompatible.",
+  );
+  check(
+    db.noSpend === undefined ||
+      (Array.isArray(db.noSpend) &&
+        db.noSpend.every((d) => validDate(d) && d <= today())),
+    "Registro de hábitos inválido.",
   );
   const accounts = new Map(),
     balances = new Map(),
@@ -125,6 +142,8 @@ export function compute(db) {
       "payment",
       "original",
       "expected",
+      "statement",
+      "combined",
     ])
       if (a[k] != null) check(amount(a[k]), "Importe de cuenta inválido.");
     for (const k of ["due", "cut"])
@@ -167,6 +186,27 @@ export function compute(db) {
         a.type === "card" && word(p.description) && amount(p.amount) && term(p),
         "Revisa las mensualidades pendientes.",
       );
+      if (p.original != null)
+        check(
+          amount(p.original) && p.original >= p.amount,
+          "El saldo del plan supera su importe original.",
+        );
+      if (p.quota != null)
+        check(
+          amount(p.quota) && p.quota > 0 && p.quota * (p.months - 1) < p.amount,
+          "Revisa la cuota y el número de meses. La última cuota debe conservar un saldo.",
+        );
+      if (p.term != null || p.billed != null)
+        check(
+          Number.isInteger(p.term) &&
+            Number.isInteger(p.billed) &&
+            p.term <= 120 &&
+            p.billed >= 0 &&
+            p.term > p.billed &&
+            p.months <= p.term,
+          "Revisa el plazo original y la cuota facturada.",
+        );
+      if (p.bought) check(validDate(p.bought), "Fecha de compra inválida.");
       pending.set(p.id, { account: a.id, left: p.amount });
     }
     check(

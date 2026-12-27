@@ -162,6 +162,7 @@ export function restorePicker(container) {
         version: 1,
         accounts: data.accounts,
         transactions: data.transactions,
+        ...(data.noSpend ? { noSpend: data.noSpend } : {}),
       };
       const count =
         data.accounts.reduce((n, a) => n + a.plans.length, 0) +
@@ -234,7 +235,8 @@ export function restorePicker(container) {
   };
 }
 export function backups(db) {
-  const hasData = db.accounts.length || db.transactions.length;
+  const hasData =
+    db.accounts.length || db.transactions.length || db.noSpend?.length;
   if (hasData && !validDate(prefs().start)) update({ start: today() });
   const { next, text } = status();
   const panel = $("#backups");

@@ -1,3 +1,4 @@
+import { habit } from "./habit.js";
 import {
   today,
   summary,
@@ -47,6 +48,7 @@ export function dashboard(db, balances) {
 <article><h2>Agenda</h2><div id="agenda"></div></article></div>
 <article><div class="head"><h2>Últimos movimientos</h2><a href="add.html">Ver todos →</a></div><div id="recent"></div></article>`;
   $("main").append(block);
+  habit(db, block);
   function render() {
     const { income, expense, rows } = summary(
       db,
@@ -81,7 +83,9 @@ export function dashboard(db, balances) {
           label:
             a.name +
             " · " +
-            (a.type === "card" ? "para no generar intereses" : "próximo pago"),
+            (a.type === "card"
+              ? "importe del corte · verifica abonos"
+              : "próximo pago"),
           amount: a.full ?? a.payment,
         });
       if (a.cut) events.push({ date: a.cut, label: a.name + " · corte" });

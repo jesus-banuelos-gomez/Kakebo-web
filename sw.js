@@ -1,5 +1,5 @@
 const prefix = "kakebo:" + self.registration.scope + ":";
-const version = prefix + "5";
+const version = prefix + "7";
 const files = [
   "index.html",
   "add.html",
@@ -10,6 +10,12 @@ const files = [
   "assets/icon-192.png",
   "assets/icon-512.png",
   "js/app.js",
+  "js/statement.js",
+  "js/card.js",
+  "js/habit.js",
+  "assets/pdf.min.mjs",
+  "assets/pdf.worker.min.mjs",
+  "assets/pdf-license.txt",
   "js/backup.js",
   "js/ledger.js",
   "js/storage.js",
