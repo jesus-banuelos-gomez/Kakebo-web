@@ -14,16 +14,17 @@ function comparison(db, a, s) {
     ". Revisa fechas de cargo y abonos. Los movimientos individuales se registran a mano."
   );
 }
-export function importCard(container, db, a, addPlan) {
+export function importCard(container, db, a, addPlan, sharedFile) {
   const panel = document.createElement("div");
   panel.className = "statement";
   panel.innerHTML =
-    '<strong>Estado de cuenta BBVA</strong><p>Calcula la diferencia al corte y completa los datos de la tarjeta. Tu deuda inicial y tus movimientos se conservan.</p><label>Elegir PDF local<input id="statementFile" type="file" accept="application/pdf,.pdf"></label><small>El documento se lee en este dispositivo. No se guarda ni se envía.</small><div role="status"></div>';
+    '<strong>Estado de cuenta BBVA</strong><p>Calcula la diferencia al corte y completa los datos de la tarjeta. Tu deuda inicial y tus movimientos se conservan.</p><label>Elegir PDF local<input id="statementFile" type="file" accept="application/pdf,.pdf"></label><small>También puedes abrir el PDF y usar Compartir → Kakebo en Android compatible. Para mayor privacidad usa el selector local o comparte en modo avión después de abrir Kakebo con internet. Si el servicio local no está disponible, el navegador podría enviar el PDF compartido al alojamiento.</small><div role="status"></div>';
   container.prepend(panel);
   const file = panel.querySelector("input"),
     view = panel.querySelector("[role=status]");
-  file.onchange = async () => {
-    const pdf = file.files[0];
+  file.onchange = () => preview(file.files[0]);
+  if (sharedFile) preview(sharedFile);
+  async function preview(pdf) {
     if (!pdf) return;
     view.textContent = "Leyendo el estado de cuenta…";
     file.disabled = true;
@@ -131,6 +132,7 @@ export function importCard(container, db, a, addPlan) {
               alert("Revisa la fecha de inicio.");
               return;
             }
+            if (val("cut") !== s.cut) $("#openingDue").value = "";
             for (const key of [
               "cut",
               "due",
@@ -143,6 +145,7 @@ export function importCard(container, db, a, addPlan) {
               $("#" + key).value = ["cut", "due"].includes(key)
                 ? s[key]
                 : decimal(s[key]);
+            $("#cut").dispatchEvent(new Event("change"));
             for (const { p } of picked)
               addPlan({ ...p, id: uuid(), first: addMonths(s.due, 1) });
             view.textContent =
@@ -159,7 +162,7 @@ export function importCard(container, db, a, addPlan) {
       file.disabled = false;
       file.value = "";
     }
-  };
+  }
 }
 export function projection(ps, fmt) {
   const totals = new Map();
@@ -178,4 +181,67 @@ export function projection(ps, fmt) {
           .join("") +
         "</details>"
     : "";
+}
+export function acceptShare(db, editAccount) {
+  const token = location.hash.slice(5);
+  history.replaceState(null, "", location.pathname);
+  const modal = $("dialog");
+  modal.innerHTML =
+    '<h2>Estado compartido</h2><p role="status">Recibiendo el PDF…</p>';
+  const status = modal.querySelector("[role=status]");
+  modal.append(button("Cancelar", () => modal.close(), "ghost"));
+  modal.showModal();
+  let shared = null;
+  modal.addEventListener(
+    "close",
+    () => {
+      shared = null;
+    },
+    { once: true },
+  );
+  const fail = (msg) => {
+    status.textContent = msg;
+  };
+  if (token === "large")
+    return fail("El PDF supera los 12 MB. Comparte un estado más pequeño.");
+  if (token === "invalid") return fail("Comparte un solo archivo PDF válido.");
+  const expired =
+    "No se recibió el archivo. Vuelve a compartirlo desde el visor o usa Elegir PDF local al editar tu tarjeta.";
+  const worker = navigator.serviceWorker?.controller;
+  if (!worker) return fail(expired);
+  const channel = new MessageChannel();
+  const timer = setTimeout(() => {
+    channel.port1.close();
+    fail(expired);
+  }, 8000);
+  channel.port1.onmessage = (e) => {
+    clearTimeout(timer);
+    channel.port1.close();
+    if (!modal.open || !status.isConnected) return;
+    shared = e.data;
+    if (!shared) return fail(expired);
+    const cards = db.accounts.filter(
+      (a) => a.bank === "BBVA" && a.type === "card" && a.currency === "MXN",
+    );
+    status.textContent =
+      "Elige la tarjeta BBVA en MXN. Revisar el documento no cambia tu saldo. Solo se aplicará lo que confirmes al guardar. No se adjuntará el PDF a tu cuenta.";
+    const list = document.createElement("div");
+    list.className = "shared-choices";
+    const open = (a) => {
+      const pdf = shared;
+      shared = null;
+      editAccount(db, a, pdf);
+    };
+    for (const a of cards)
+      list.append(button(a.name + " · BBVA", () => open(a), "wide"));
+    list.append(
+      button(
+        "+ Crear tarjeta BBVA",
+        () => open({ bank: "BBVA", type: "card", currency: "MXN", plans: [] }),
+        "wide ghost",
+      ),
+    );
+    status.after(list);
+  };
+  worker.postMessage({ type: "take-pdf", token }, [channel.port2]);
 }

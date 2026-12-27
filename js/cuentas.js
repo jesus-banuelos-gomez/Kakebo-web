@@ -1,5 +1,15 @@
-import { importCard, projection } from "./card.js";
-import { types, currencies, today, debt, money, plans, sum } from "./ledger.js";
+import { importCard, projection, acceptShare } from "./card.js";
+import {
+  billingCycle,
+  statementHistory,
+  types,
+  currencies,
+  today,
+  debt,
+  money,
+  plans,
+  sum,
+} from "./ledger.js";
 import {
   $,
   heading,
@@ -74,7 +84,11 @@ const accountFields = {
     ["cut", "Fecha de corte", "date"],
     due,
     ["minimum", "Pago mínimo"],
-    ["full", "Pago para no generar intereses"],
+    ["full", "Pago para no generar intereses del corte"],
+    [
+      "openingDue",
+      "De ese pago, ¿cuánto faltaba al comenzar tu registro? (opcional)",
+    ],
   ],
   line: [credit, limit, payment, due],
   loan: [
@@ -121,11 +135,11 @@ function createField([id, label, type], a) {
     id,
     label,
     a[id],
-    !["expected", "statement", "combined"].includes(id),
+    !["expected", "statement", "combined", "openingDue"].includes(id),
     id === "limit" || id === "original" ? 0.01 : 0,
   );
 }
-export function editAccount(db, a = { plans: [] }) {
+export function editAccount(db, a = { plans: [] }, sharedFile) {
   const bank = a.bank || "BBVA",
     locked = db.transactions.some(
       (t) => a.id && (t.account === a.id || t.to === a.id),
@@ -167,6 +181,11 @@ export function editAccount(db, a = { plans: [] }) {
               : ["rate", "weekday"].includes(key)
                 ? Number(val(key))
                 : cents(key);
+      if (type === "card") {
+        if (next.date <= next.cut || next.date > next.due)
+          delete next.openingDue;
+        next.history = statementHistory(a, next);
+      }
       for (const el of document.querySelectorAll("fieldset[data-plan]")) {
         const id = el.dataset.plan;
         next.plans.push({
@@ -266,6 +285,7 @@ export function editAccount(db, a = { plans: [] }) {
       .map((f) => createField(f, selected))
       .join("");
     $("#plans").replaceChildren();
+    $("#date").onchange = null;
     if (type === "card") {
       $("#plans").innerHTML =
         "<p>Incluye todos los MSI en la deuda inicial total. Desglosa aquí solo lo que ya debías al iniciar. Las nuevas compras van en Movimientos.</p>";
@@ -273,8 +293,27 @@ export function editAccount(db, a = { plans: [] }) {
         button("+ Compra anterior a MSI", () => addPlan(), "ghost"),
       );
       if (type === a.type) a.plans.forEach(addPlan);
+      const opening = $("#openingDue");
+      opening.parentElement.insertAdjacentHTML(
+        "beforeend",
+        "<small>Solo si empezaste después del corte. Resta los abonos anteriores al registro que ya incluía tu deuda inicial. Usa 0 si ya cubriste el pago. Si lo desconoces, déjalo vacío.</small>",
+      );
+      const toggle = () => {
+        opening.parentElement.hidden = !(
+          val("date") > val("cut") && val("date") <= val("due")
+        );
+        opening.disabled = opening.parentElement.hidden;
+      };
+      $("#date").onchange = toggle;
+      $("#due").onchange = toggle;
+      $("#cut").onchange = () => {
+        if (val("cut") !== a.cut) opening.value = "";
+        toggle();
+      };
+      toggle();
       if (val("bank") === "BBVA")
-        importCard($("#dynamic-fields"), db, a, addPlan);
+        importCard($("#dynamic-fields"), db, a, addPlan, sharedFile);
+      sharedFile = null;
     }
     if (type === "voucher")
       $("#plans").innerHTML =
@@ -354,6 +393,58 @@ export function accounts(db, balances) {
         dateText(a.due) +
         "</p><small>Importes del estado, sin descontar abonos posteriores.</small>";
     }
+    if (a.type === "card") {
+      const c = billingCycle(db, a);
+      const past = today() > a.due;
+      el.innerHTML +=
+        '<div class="cycle"><strong>' +
+        (c.partial ? "Desde el inicio del registro" : "Después del corte") +
+        '</strong><div class="row">' +
+        (c.partial ? "Deuda al iniciar" : "Deuda calculada al corte") +
+        "<b>" +
+        fmt(c.partial ? a.initial : c.balanceAtCut) +
+        "</b></div>" +
+        (a.statement != null && !c.partial && a.statement !== c.balanceAtCut
+          ? '<small class="red">Diferencia al corte (banco menos registro) ' +
+            fmt(a.statement - c.balanceAtCut) +
+            ". Revisa cargos y abonos antes de ajustar.</small>"
+          : "") +
+        '<div class="row">Compras nuevas<b>+ ' +
+        fmt(c.charges) +
+        '</b></div><div class="row">Abonos a deuda<b>− ' +
+        fmt(c.paid) +
+        '</b></div><div class="row">Deuda actual<b>' +
+        fmt(n) +
+        '</b></div><div class="row">' +
+        (past
+          ? "Pendiente estimado al vencer"
+          : "Pendiente estimado del corte") +
+        "<b>" +
+        (c.remaining === null ? "Sin confirmar" : fmt(c.remaining)) +
+        "</b></div><small>" +
+        (c.remaining === null
+          ? "Tu seguimiento empezó después del corte. Revisa el pendiente en tu banco."
+          : "Se descuentan los abonos netos registrados hasta el vencimiento. Verifica su aplicación en tu banco.") +
+        "</small></div>";
+      if (a.history?.length)
+        el.innerHTML +=
+          "<details><summary>Cortes anteriores</summary>" +
+          a.history
+            .map(
+              (h) =>
+                "<p>" +
+                dateText(h.cut) +
+                " · Deuda " +
+                (h.statement == null ? "sin dato" : fmt(h.statement)) +
+                "<small>Pago para no generar intereses " +
+                fmt(h.full) +
+                " · Venció o vence " +
+                dateText(h.due) +
+                "</small></p>",
+            )
+            .join("") +
+          "</details>";
+    }
     if (a.due && n && a.type !== "card")
       el.innerHTML +=
         "<p>Vence el " +
@@ -389,6 +480,7 @@ export function accounts(db, balances) {
     ]);
     list.append(el);
   }
+  if (location.hash.startsWith("#pdf=")) return acceptShare(db, editAccount);
   if (location.hash === "#new") {
     history.replaceState(null, "", location.pathname);
     editAccount(db);

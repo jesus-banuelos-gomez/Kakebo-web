@@ -166,6 +166,26 @@ export function compute(db) {
         validDate(a.cut) && amount(a.full) && amount(a.minimum),
         "Falta información del estado de cuenta.",
       );
+    if (a.type === "card") {
+      check(
+        a.history == null || Array.isArray(a.history),
+        "Historial de cortes inválido.",
+      );
+      for (const h of [a, ...(a.history || [])]) {
+        check(
+          validDate(h.cut) &&
+            validDate(h.due) &&
+            amount(h.full) &&
+            (h.statement == null || amount(h.statement)),
+          "Corte inválido.",
+        );
+        if (h.openingDue != null)
+          check(
+            amount(h.openingDue) && h.openingDue <= h.full,
+            "El pendiente al iniciar debe estar entre cero y el pago para no generar intereses.",
+          );
+      }
+    }
     if (["line", "card"].includes(a.type))
       check(amount(a.limit) && a.limit > 0, "Falta el límite de crédito.");
     if (["line", "loan"].includes(a.type))
@@ -334,4 +354,45 @@ export function summary(db, period, currency) {
     income: sum(rows, (t) => (t.type === "income" ? t.amount : 0)),
     expense: sum(rows, (t) => (t.type === "expense" ? t.amount : t.fee)),
   };
+}
+// El estado es una referencia. Solo las compras y los abonos modifican la deuda.
+export function billingCycle(db, a) {
+  const partial = a.date > a.cut;
+  const rows = db.transactions.filter((t) => t.date > a.cut);
+  const charges = sum(
+    rows.filter((t) => t.type === "expense" && t.account === a.id),
+    (t) => t.amount,
+  );
+  const payments = rows.filter((t) => t.type === "payment" && t.to === a.id);
+  const reduction = (t) => t.amount - t.fee;
+  const paid = sum(payments, reduction);
+  const inTime = sum(
+    payments.filter((t) => t.date <= a.due),
+    reduction,
+  );
+  const base = partial ? a.openingDue : a.full;
+  const remaining =
+    base == null || a.date > a.due ? null : Math.max(0, base - inTime);
+  const balanceAtCut = partial
+    ? null
+    : a.initial +
+      sum(
+        db.transactions.filter((t) => t.date <= a.cut),
+        (t) =>
+          t.account === a.id && t.type === "expense"
+            ? t.amount
+            : t.to === a.id && t.type === "payment"
+              ? -reduction(t)
+              : 0,
+      );
+  return { charges, paid, inTime, partial, remaining, balanceAtCut };
+}
+export function statementHistory(a, next) {
+  const prior = a.history || [];
+  if (!a.id || a.type !== "card" || a.cut === next.cut) return prior;
+  const { cut, due, full, statement, openingDue } = a;
+  return [
+    ...prior.filter((h) => h.cut !== cut && h.cut !== next.cut),
+    { cut, due, full, statement, openingDue },
+  ].sort((x, y) => y.cut.localeCompare(x.cut));
 }

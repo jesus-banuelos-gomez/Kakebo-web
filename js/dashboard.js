@@ -1,5 +1,6 @@
 import { habit } from "./habit.js";
 import {
+  billingCycle,
   today,
   summary,
   sum,
@@ -77,16 +78,21 @@ export function dashboard(db, balances) {
   const events = [];
   for (const a of accounts) {
     if (debt(a) && balances.get(a.id) > 0) {
-      if (a.due)
+      const cycle = a.type === "card" ? billingCycle(db, a) : null;
+      if (a.due && cycle?.remaining !== 0)
         events.push({
           date: a.due,
           label:
             a.name +
             " · " +
             (a.type === "card"
-              ? "importe del corte · verifica abonos"
+              ? cycle.remaining == null
+                ? "verifica el pendiente en BBVA"
+                : a.due < today()
+                  ? "estimado al vencimiento · revisa abonos"
+                  : "pendiente estimado del corte"
               : "próximo pago"),
-          amount: a.full ?? a.payment,
+          amount: cycle ? cycle.remaining : a.payment,
         });
       if (a.cut) events.push({ date: a.cut, label: a.name + " · corte" });
       for (const p of plans(db, a))
