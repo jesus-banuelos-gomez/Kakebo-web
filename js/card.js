@@ -18,7 +18,7 @@ export function importCard(container, db, a, addPlan, sharedFile) {
   const panel = document.createElement("div");
   panel.className = "statement";
   panel.innerHTML =
-    '<strong>Estado de cuenta BBVA</strong><p>Calcula la diferencia al corte y completa los datos de la tarjeta. Tu deuda inicial y tus movimientos se conservan.</p><label>Elegir PDF local<input id="statementFile" type="file" accept="application/pdf,.pdf"></label><small>También puedes abrir el PDF y usar Compartir → Kakebo en Android compatible. Para mayor privacidad usa el selector local o comparte en modo avión después de abrir Kakebo con internet. Si el servicio local no está disponible, el navegador podría enviar el PDF compartido al alojamiento.</small><div role="status"></div>';
+    '<strong>Estado de cuenta BBVA</strong><p>El PDF completa el corte. Tu saldo y tus movimientos se conservan.</p><label>Elegir PDF local<input id="statementFile" type="file" accept="application/pdf,.pdf"></label><details><summary>Compartir desde Android y privacidad</summary><small>También puedes abrir el PDF y usar Compartir → Kakebo en Android compatible. Para mayor privacidad usa el selector local o comparte en modo avión después de abrir Kakebo con internet. Si el servicio local no está disponible, el navegador podría enviar el PDF compartido al alojamiento.</small></details><div role="status"></div>';
   container.prepend(panel);
   const file = panel.querySelector("input"),
     view = panel.querySelector("[role=status]");
@@ -88,7 +88,7 @@ export function importCard(container, db, a, addPlan, sharedFile) {
           money(s.statement) +
           " · Límite " +
           money(s.limit) +
-          "</p><p>Mínimo " +
+          "</p><details><summary>Ver pagos y comparación</summary><p>Mínimo " +
           money(s.minimum) +
           (s.combined == null
             ? ""
@@ -97,9 +97,9 @@ export function importCard(container, db, a, addPlan, sharedFile) {
           money(s.full) +
           "</p><p>" +
           comparison(db, a, s) +
-          "</p><p>" +
+          '</p></details><details class="reviewPlans"><summary>' +
           s.plans.length +
-          " planes encontrados. Marca solo los que ya existían al iniciar tu registro y que aún no has agregado. La cuota facturada va en el saldo regular del corte.</p>";
+          " compras a meses (opcional)</summary><p>Marca solo los que ya existían al iniciar tu registro y que aún no has agregado. La cuota facturada va en el saldo regular del corte.</p></details>";
         if (s.deferred != null && s.full + s.deferred !== s.statement)
           view.insertAdjacentHTML(
             "beforeend",
@@ -156,7 +156,7 @@ export function importCard(container, db, a, addPlan, sharedFile) {
           const box = row.querySelector("input");
           box.disabled = Boolean(reason);
           checks.push({ box, p });
-          view.append(row);
+          view.querySelector(".reviewPlans").append(row);
         }
         view.insertAdjacentHTML(
           "beforeend",
@@ -199,10 +199,19 @@ export function importCard(container, db, a, addPlan, sharedFile) {
               $("#cut").dispatchEvent(new Event("change"));
               for (const { p } of picked)
                 addPlan({ ...p, id: uuid(), first: addMonths(s.due, 1) });
+              container.querySelector("details:not(.statement details)").open =
+                false;
+              const plans = $("#plans details");
+              plans.open = picked.length > 0;
               view.textContent =
-                "Se completaron los datos del corte y se añadieron " +
-                picked.length +
-                " planes al formulario. Verifica los importes antes de guardar.";
+                "Corte aplicado. " +
+                (val("initial")
+                  ? "Conservamos tu deuda y fecha de inicio."
+                  : "Si empiezas hoy, escribe lo que debes hoy. Para empezar desde el corte, usa el botón de abajo.") +
+                (picked.length
+                  ? " Revisa las fechas y saldos de los planes agregados."
+                  : "");
+              view.scrollIntoView({ block: "start" });
             },
             "ghost",
           ),

@@ -1,5 +1,5 @@
 const prefix = "kakebo:" + self.registration.scope + ":";
-const version = prefix + "9";
+const version = prefix + "10";
 const files = [
   "index.html",
   "add.html",

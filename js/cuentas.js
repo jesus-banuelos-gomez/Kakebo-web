@@ -77,7 +77,7 @@ const accountFields = {
   voucher: [balance, expected],
   saving: [balance, ["rate", "Tasa anual (%) · opcional"]],
   card: [
-    ["initial", "Deuda al inicio del seguimiento (incluye MSI)"],
+    ["initial", "¿Cuánto debías en total ese día?"],
     limit,
     ["statement", "Deuda total al último corte (opcional)"],
     ["combined", "Pago mínimo con mensualidades (opcional)"],
@@ -87,7 +87,7 @@ const accountFields = {
     ["full", "Pago para no generar intereses del corte"],
     [
       "openingDue",
-      "De ese pago, ¿cuánto faltaba al comenzar tu registro? (opcional)",
+      "¿Cuánto faltaba para cubrir el pago del corte ese día? (opcional)",
     ],
   ],
   line: [credit, limit, payment, due],
@@ -160,8 +160,10 @@ export function editAccount(db, a = { plans: [] }, sharedFile) {
         currencies.map((x) => [x, x]),
         a.currency || "MXN",
       ) +
+      '<div id="startDate">' +
       day("date", "Fecha del saldo inicial", a.date) +
-      '<p>Usa el saldo al iniciar tu registro. No se contará como ingreso o gasto. Evita números de tarjeta, NIP y contraseñas.</p><div id="dynamic-fields"></div><div id="plans"></div>',
+      "</div>" +
+      '<p id="balanceHint">Usa el saldo al iniciar tu registro. No se contará como ingreso o gasto. Evita números de tarjeta, NIP y contraseñas.</p><div id="dynamic-fields"></div><div id="plans"></div>',
     () => {
       const type = val("type"),
         next = {
@@ -276,20 +278,51 @@ export function editAccount(db, a = { plans: [] }, sharedFile) {
     for (const node of el.querySelectorAll("[id^=term],[id^=billed]"))
       node.oninput = suggest;
     el.append(button("Quitar plan", () => el.remove(), "ghost"));
-    $("#plans").append(el);
+    $("#planList").append(el);
   }
   function renderFields() {
     const type = val("type"),
       selected = type === a.type ? a : {};
+    const card = type === "card";
+    const start = $("#startDate");
+    start.querySelector("button")?.remove();
+    $("#balanceHint").before(start);
+    start.querySelector("label").firstChild.textContent = card
+      ? "¿Desde qué fecha quieres registrar movimientos?"
+      : "Fecha del saldo inicial";
+    $("#balanceHint").hidden = card;
     $("#dynamic-fields").innerHTML = accountFields[type]
       .map((f) => createField(f, selected))
       .join("");
     $("#plans").replaceChildren();
-    $("#date").onchange = null;
+    $("#date").onchange = $("#unit").onchange = null;
     if (type === "card") {
+      const fields = $("#dynamic-fields");
+      const initial = $("#initial");
+      const cycle = document.createElement("details");
+      cycle.innerHTML =
+        "<summary>Datos del corte y límite de crédito</summary>";
+      cycle.open = !a.id;
+      for (const label of [...fields.children].slice(1)) cycle.append(label);
+      fields.prepend(start);
+      fields.append(cycle);
+      initial.parentElement.insertAdjacentHTML(
+        "afterend",
+        '<small id="debtHint"></small>',
+      );
+      initial.setAttribute("aria-describedby", "debtHint");
+      const explain = () => {
+        const current = val("date") === today();
+        initial.parentElement.firstChild.textContent = current
+          ? "¿Cuánto debes en total hoy?"
+          : "¿Cuánto debías en total ese día?";
+        $("#debtHint").textContent = current
+          ? "Busca la deuda total en la app de tu banco. Incluye lo que falta por pagar a meses sin intereses. Registra solo las compras y pagos que hagas a partir de ahora."
+          : "Usa la deuda total de esa fecha, incluidos los meses sin intereses. Registra solo compras y pagos posteriores que aún no estén incluidos.";
+      };
       $("#plans").innerHTML =
-        "<p>Incluye todos los MSI en la deuda inicial total. Desglosa aquí solo lo que ya debías al iniciar. Las nuevas compras van en Movimientos.</p>";
-      $("#plans").append(
+        '<details><summary>Compras a meses sin intereses (opcional)</summary><p>Estas compras ya forman parte de tu deuda. Puedes detallarlas más adelante.</p><div id="planList"></div></details>';
+      $("#planList").append(
         button("+ Compra anterior a MSI", () => addPlan(), "ghost"),
       );
       if (type === a.type) a.plans.forEach(addPlan);
@@ -299,12 +332,68 @@ export function editAccount(db, a = { plans: [] }, sharedFile) {
         "<small>Solo si empezaste después del corte. Resta los abonos anteriores al registro que ya incluía tu deuda inicial. Usa 0 si ya cubriste el pago. Si lo desconoces, déjalo vacío.</small>",
       );
       const toggle = () => {
+        explain();
         opening.parentElement.hidden = !(
           val("date") > val("cut") && val("date") <= val("due")
         );
         opening.disabled = opening.parentElement.hidden;
       };
-      $("#date").onchange = toggle;
+      let copiedDate = "";
+      initial.oninput = () => { copiedDate = ""; };
+      $("#date").onchange = () => {
+        if (copiedDate && copiedDate !== val("date")) {
+          initial.value = "";
+          copiedDate = "";
+        }
+        opening.value = "";
+        toggle();
+      };
+
+      cycle.addEventListener("invalid", () => (cycle.open = true), true);
+      $("#planList").addEventListener(
+        "invalid",
+        () => ($("#plans details").open = true),
+        true,
+      );
+      if (!locked) {
+        const useCut = button(
+          "Empezar desde el corte",
+          () => {
+            if (!val("statement") || !val("cut")) return;
+            if (
+              initial.value &&
+              !confirm(
+                "¿Reemplazar la fecha y la deuda por las del corte? Después tendrás que registrar las compras y pagos posteriores.",
+              )
+            )
+              return;
+            $("#date").value = val("cut");
+            initial.value = val("statement");
+            copiedDate = val("cut");
+            toggle();
+            initial.focus();
+          },
+          "ghost",
+        );
+        start.prepend(useCut);
+        const offerCut = () => {
+          useCut.hidden =
+            !val("statement") ||
+            !val("cut") ||
+            val("cut") > today() ||
+            !$("#statement").validity.valid;
+          if (!useCut.hidden)
+            useCut.textContent =
+              "Usar deuda del " +
+              dateText(val("cut")) +
+              " · " +
+              money(cents("statement"), val("unit"));
+        };
+        $("#statement").oninput = offerCut;
+        $("#cut").addEventListener("change", offerCut);
+        $("#unit").onchange = offerCut;
+        offerCut();
+      }
       $("#due").onchange = toggle;
       $("#cut").onchange = () => {
         if (val("cut") !== a.cut) opening.value = "";
